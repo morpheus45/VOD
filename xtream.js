@@ -8,7 +8,7 @@
   var SB = 'https://gwmuazostbbgroplnlql.supabase.co';
   var AK = 'sb_publishable_cNZ37Mjd57b_9nlyCvtkkA_wSIszOMR';
   var K = 'pf_xt', KC = 'pf_live_country', KR = 'pf_relay';
-  var REGIONS = { EU: 1, AF: 1, AS: 1, AM: 1, LATAM: 1, INT: 1, VIP: 1 };
+  var REGIONS = { EU: 1, AF: 1, AS: 1, AM: 1, LATAM: 1, INT: 1, AR: 1, VIP: 1 };
   var RE1 = /(https?:\/\/[^\/"\s]+)\/(live|movie|series)\/([^\/"\s]+)\/([^\/"\s]+)\//g;
   var RE2 = /(https?:\/\/[^\/"\s]+)\/(player_api|get|xmltv)\.php\?username=([^&"\s]+)&password=([^&"\s]+)/g;
 
@@ -89,23 +89,71 @@
       })['catch'](function () {});
   }
 
-  function country(cat) {
+  // Pays écrits en toutes lettres par les fournisseurs (« EU | ROMANIA », « AM | USA | ESPN »).
+  var NAMES = { USA: 'US', ALB: 'AL', UAE: 'AE', BELGIUM: 'BE', IRELAND: 'IE', AUSTRIA: 'AT', SWISS: 'CH', SWITZERLAND: 'CH', CYPRUS: 'CY',
+    MALTA: 'MT', ROMANIA: 'RO', BULGARIA: 'BG', ARMENIA: 'AM', HUNGARIA: 'HU', HUNGARY: 'HU', AZERBAIJAN: 'AZ', ESTONIA: 'EE', LATVIA: 'LV',
+    SLOVAKIA: 'SK', CZECH: 'CZ', RUSSIAN: 'RU', RUSSIA: 'RU', UKRAIN: 'UA', UKRAINE: 'UA', LITHUANIA: 'LT', GEORGIA: 'GE', MOROCCO: 'MA',
+    ALGERIA: 'DZ', TUNISIA: 'TN', MAURITANIA: 'MR', EGYPT: 'EG', BAHRAIN: 'BH', SAUDI: 'SA', JORDAN: 'JO', KUWAIT: 'KW', LIBYA: 'LY',
+    IRAQ: 'IQ', SYRYA: 'SY', SYRIA: 'SY', YEMEN: 'YE', LEBANON: 'LB', QATAR: 'QA', PALESTINE: 'PS', SUDAN: 'SD', OMAN: 'OM', MEXICO: 'MX',
+    SALVADOR: 'SV', 'SOUTH AFRICA': 'ZA', 'CZECH REPUBLIC': 'CZ', SENEGAL: 'SN', NIGERIA: 'NG', CAMEROON: 'CM', COTEDIVOIRE: 'CI', MALI: 'ML', UGANDA: 'UG',
+    SOMALIA: 'SO', TURKISH: 'TR', TURKEY: 'TR', HEBREW: 'IL', ISRAEL: 'IL', AUSTRALIA: 'AU', 'KAYO+': 'AU', 'NEW ZEALAND': 'NZ', IRAN: 'IR',
+    PAKISTAN: 'PK', MALAYSIA: 'MY', VIETNAM: 'VN', CAMBODIA: 'KH', KAZAHKSTAN: 'KZ', KAZAKHSTAN: 'KZ', INDONESIA: 'ID', SINGAPORE: 'SG',
+    THAILAND: 'TH', PHILIPPINES: 'PH', FRANCE: 'FR', GERMANY: 'DE', SPAIN: 'ES', ITALY: 'IT', PORTUGAL: 'PT', POLAND: 'PL', NETHERLANDS: 'NL',
+    GREECE: 'GR', SWEDEN: 'SE', NORWAY: 'NO', DENMARK: 'DK', FINLAND: 'FI', ICELAND: 'IS', CANADA: 'CA', BRAZIL: 'BR', INDIA: 'IN',
+    CHINA: 'CN', JAPAN: 'JP', KOREA: 'KR', ARGENTINA: 'AR', COLOMBIA: 'CO', CHILE: 'CL', PERU: 'PE',
+    // ensembles sans code ISO : pseudo-codes de 4 lettres et plus (jamais confondus avec un pays)
+    EXYU: 'EXYU', LATINO: 'LATINO', CARIBBIEAN: 'CARIB', CARIBBEAN: 'CARIB', KURDISTAN: 'KURD' };
+  // Bouquets rangés sous une région sans pays (« AR | BEIN SPORTS », « VIP | LIGUE 1 »).
+  var GROUP = { AR: 'ARAB', VIP: 'VIP', AF: 'AFRIQUE', AS: 'ASIE', EU: 'EUROPE', AM: 'AMERIQUES', LATAM: 'LATINO', INT: 'INTER' };
+  var LABELS = { ARAB: 'Monde arabe', VIP: 'VIP · Événements', AFRIQUE: 'Afrique (autres)', ASIE: 'Asie (autres)', EUROPE: 'Europe (autres)',
+    AMERIQUES: 'Amériques (autres)', LATINO: 'Amérique latine', INTER: 'International', EXYU: 'Ex-Yougoslavie', CARIB: 'Caraïbes', KURD: 'Kurdistan' };
+  function parts(cat) {
     var p = String(cat || '').split('|'), i, out = [];
     for (i = 0; i < p.length; i++) if (p[i].trim()) out.push(p[i].trim());
-    var re = /^[A-Z]{2,3}$/;
-    if (out.length >= 3 && re.test(out[1])) return out[1];
-    if (out.length >= 2 && re.test(out[0]) && !REGIONS[out[0]]) return out[0];
+    return out;
+  }
+  // « BELGIUM DAZN PPV » → { c: 'BE', n: 1 } (n = nombre de mots qui désignent le pays)
+  function tok(s) {
+    s = String(s).toUpperCase();
+    if (/^[A-Z]{2}$/.test(s)) return { c: s, n: 1 };
+    var w = s.split(/\s+/);
+    if (w.length > 1 && NAMES[w[0] + ' ' + w[1]]) return { c: NAMES[w[0] + ' ' + w[1]], n: 2 };
+    return NAMES[w[0]] ? { c: NAMES[w[0]], n: 1 } : null;
+  }
+  // Code pays (ou pseudo-code d'ensemble) d'une catégorie, '' si aucun.
+  //   « EU | FR | SPORTS » → FR      « EU | ROMANIA » → RO      « AM | USA | ESPN » → US
+  //   « AR | BEIN SPORTS » → ARAB    « FR | SPORTS »  → FR      « For Adults »      → ''
+  function country(cat) {
+    var out = parts(cat), t;
+    if (!out.length) return '';
+    var r = out[0].toUpperCase();
+    if (REGIONS[r]) { t = out.length > 1 ? tok(out[1]) : null; return t ? t.c : (GROUP[r] || ''); }
+    if (out.length >= 2 && /^[A-Z]{2,3}$/.test(out[0])) return NAMES[out[0]] || out[0];
     return '';
   }
-  // codeOf(item) → code pays de l'item ('' si aucun)
+  // Catégorie sans son préfixe région/pays : « EU | DE | SPORTS » → « SPORTS »,
+  // « EU | ROMANIA » → '', « AR | BEIN SPORTS » → « BEIN SPORTS ».
+  function catRest(cat) {
+    var out = parts(cat), t;
+    if (out.length < 2) return String(cat || '');
+    if (REGIONS[out[0].toUpperCase()]) {
+      t = tok(out[1]);
+      if (!t) return out.slice(1).join(' ');
+      return out[1].split(/\s+/).slice(t.n).concat(out.slice(2)).join(' ');
+    }
+    return /^[A-Z]{2,3}$/.test(out[0]) ? out.slice(1).join(' ') : String(cat || '');
+  }
+  function name(code) {
+    if (LABELS[code]) return LABELS[code];
+    try { var n = new Intl.DisplayNames(['fr'], { type: 'region' }).of(code === 'UK' ? 'GB' : code); if (n && n !== code) return n; } catch (e) {}
+    return code;
+  }
+  function label(code) { var n = name(code); return n === code || LABELS[code] ? n : n + ' (' + code + ')'; }
+  // codeOf(item) → code pays de l'item ('' si aucun). Liste triée par nom affiché.
   function countries(items, codeOf) {
     var seen = {}, list = [], i, c;
     for (i = 0; i < items.length; i++) { c = codeOf(items[i]); if (c && !seen[c]) { seen[c] = 1; list.push(c); } }
-    return list.sort();
-  }
-  function label(code) {
-    try { var n = new Intl.DisplayNames(['fr'], { type: 'region' }).of(code === 'UK' ? 'GB' : code); if (n && n !== code) return n + ' (' + code + ')'; } catch (e) {}
-    return code;
+    return list.sort(function (x, y) { return name(x).localeCompare(name(y), 'fr'); });
   }
   // Choix mémorisé ; par défaut FR s'il existe, sinon tous les pays ('').
   function getCountry(list) {
@@ -122,6 +170,6 @@
     return out;
   }
 
-  w.PF_XT = { cfg: cfg, base: base, fix: fix, sync: sync, KEY: K, country: country, countries: countries, label: label, getCountry: getCountry, setCountry: setCountry, filterLive: filterLive, relay: relay, relayBase: relayBase };
+  w.PF_XT = { cfg: cfg, base: base, fix: fix, sync: sync, KEY: K, country: country, catRest: catRest, countries: countries, label: label, name: name, getCountry: getCountry, setCountry: setCountry, filterLive: filterLive, relay: relay, relayBase: relayBase };
   sync();
 })(window);

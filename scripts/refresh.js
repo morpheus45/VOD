@@ -419,7 +419,8 @@ async function refreshLive(creds){
     return s.replace(/\s+/g, " ").trim();
   }
 
-  const items = streams.map(s => ({
+  // « ##### DE - EUROSPORT ##### » : intertitres du fournisseur, pas des chaînes.
+  const items = streams.filter(s => !/^\s*#{2,}.*#{2,}\s*$/.test(s.name || "")).map(s => ({
     id           : s.stream_id,
     stream_id    : s.stream_id,
     title        : cleanLiveTitle(s.name || ""),

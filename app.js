@@ -3353,6 +3353,11 @@ function _xCode(x){ return window.PF_XT ? PF_XT.country(x.category_name) : ""; }
 function _countryPillsHtml(){
   const list = window.PF_XT ? PF_XT.countries(S.live, _xCode) : [];
   if(!list.length) return "";
+  // Catalogue mondial (des dizaines de pays) : une liste déroulante, pas 90 pastilles.
+  if(list.length > 12) return `<select class="quality-pill quality-pill--active" data-ctry-sel aria-label="Pays des chaînes" style="max-width:240px;cursor:pointer;background-color:#1b2033;color:#fff">` +
+    `<option value="">🌍 Tous les pays</option>` +
+    list.map(c => `<option value="${esc(c)}"${c === S.country ? " selected" : ""}>${esc(PF_XT.label(c))}</option>`).join("") +
+    `</select><span class="pill-sep" aria-hidden="true" style="flex:0 0 1px;align-self:stretch;margin:4px 6px;background:rgba(255,255,255,.18)"></span>`;
   return `<button class="quality-pill ${!S.country ? "quality-pill--active" : ""}" data-ctry="">🌍 Tous les pays</button>` +
     list.map(c => `<button class="quality-pill ${c === S.country ? "quality-pill--active" : ""}" data-ctry="${esc(c)}">${esc(PF_XT.label(c))}</button>`).join("") +
     `<span class="pill-sep" aria-hidden="true" style="flex:0 0 1px;align-self:stretch;margin:4px 6px;background:rgba(255,255,255,.18)"></span>`;
@@ -3377,6 +3382,8 @@ function _renderRegionPills(container){
       return `<button class="quality-pill ${lc === cur ? "quality-pill--active" : ""}" data-rgn="${esc(lc)}">${esc(r.charAt(0).toUpperCase()+r.slice(1))}</button>`;
     }).join(""));
 
+  const ctrySel = container.querySelector("[data-ctry-sel]");
+  if(ctrySel) ctrySel.onchange = () => { S.country = ctrySel.value; PF_XT.setCountry(S.country); S.cat = ""; render(); };
   container.querySelectorAll("[data-ctry]").forEach(btn => {
     btn.onclick = () => { S.country = btn.dataset.ctry; PF_XT.setCountry(S.country); S.cat = ""; render(); };
   });

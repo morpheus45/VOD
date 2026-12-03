@@ -35,7 +35,7 @@
     document.write('<scr' + 'ipt src="' + srcs[i] + '"></scr' + 'ipt>');
 })();
 </script>
-<script src="xtream.js?v=3"></script>
+<script src="xtream.js?v=4"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <script>
@@ -1211,8 +1211,12 @@ function liveBase(title){
 }
 function liveKey(title){ return liveBase(title).toLowerCase().replace(/[^a-z0-9]/g,''); }
 const CATPRIO={'France':10,'Cinéma':15,'Sport':20,'Séries':25,'Info':30,'Enfants':35,'Découverte':40,'Musique':45,'Général':50,'Belgique':60,'Suisse':62,'Canada':64,'Monde':70,'Autres':90};
-function cleanLiveCat(cat){
-  let c=String(cat||'').replace(/\b(eu|fr|be|ch|ca|qc|uk|us|vip|hd|fhd|uhd|4k|sd|hevc)\b/gi,' ')
+// `pays` : code pays de la chaîne (xtream.js). Hors France, le préfixe région/pays
+// est retiré (« EU | DE | SPORTS » → Sport) et les rayons propres à la France
+// (France, Belgique, Monde…) ne s'appliquent pas.
+function cleanLiveCat(cat,pays){
+  const etr=!!pays&&pays!=='FR'&&!!window.PF_XT;
+  let c=String(etr?PF_XT.catRest(cat):(cat||'')).replace(/\b(eu|fr|be|ch|ca|qc|uk|us|vip|hd|fhd|uhd|4k|sd|hevc)\b/gi,' ')
     .replace(/[|_\-]+/g,' ').replace(/\s+/g,' ').trim().toLowerCase();
   const h=k=>c.includes(k);
   if(!c) return 'Général';
@@ -1223,16 +1227,18 @@ function cleanLiveCat(cat){
   if(h('doc')||h('decouv')||h('découv')||h('nature')||h('histoire')||h('science')) return 'Découverte';
   if(h('music')||h('musique')||h('clip')||h('radio')) return 'Musique';
   if(h('info')||h('news')||h('actu')) return 'Info';
-  if(h('belg')) return 'Belgique';
-  if(h('suisse')) return 'Suisse';
-  if(h('canad')||h('quebec')||h('québec')) return 'Canada';
-  if(h('afriq')||h('arab')||h('maghreb')||h('turk')||h('portug')||h('espag')||h('ital')||h('monde')||h('world')) return 'Monde';
-  if(h('france')||h('national')||h('general')||h('général')||h('tnt')||h('dom')||h('tom')||h('metro')) return 'France';
+  if(!etr){
+    if(h('belg')) return 'Belgique';
+    if(h('suisse')) return 'Suisse';
+    if(h('canad')||h('quebec')||h('québec')) return 'Canada';
+    if(h('afriq')||h('arab')||h('maghreb')||h('turk')||h('portug')||h('espag')||h('ital')||h('monde')||h('world')) return 'Monde';
+    if(h('france')||h('national')||h('general')||h('général')||h('tnt')||h('dom')||h('tom')||h('metro')) return 'France';
+  }
   // Capitalisation par MOT. L'ancienne version utilisait \b dans une classe de
   // caracteres, or \b est ASCII : chaque lettre accentuee creait une fausse
   // frontiere de mot, d'ou les libelles bancals vus dans l'interface
   // (Reunion et Caraibes s'affichaient avec une majuscule au milieu du mot).
-  const ACRO={'ppv':'PPV','tv':'TV','tnt':'TNT'};
+  const ACRO={'ppv':'PPV','tv':'TV','tnt':'TNT','espn':'ESPN','nbc':'NBC','abc':'ABC','cbs':'CBS','bbc':'BBC','osn':'OSN','mbc':'MBC','dazn':'DAZN','nba':'NBA','nfl':'NFL','nhl':'NHL','mlb':'MLB','ufc':'UFC'};
   return c.split(' ').map(function(w){
     if(!w) return w;
     if(ACRO[w]) return ACRO[w];
@@ -1309,7 +1315,7 @@ function groupLiveItems(items){
     const key=liveKey(item.title);
     if(!key)return;
     if(!groups[key]){
-      groups[key]={title:liveBase(item.title),image:item.image,category:cleanLiveCat(item.category)+(item._ctag||''),isLive:true,variants:[]};
+      groups[key]={title:liveBase(item.title),image:item.image,category:item._cshelf||cleanLiveCat(item.category,item.country),isLive:true,variants:[]};
       order.push(key);
     }
     const g=groups[key];
@@ -1388,11 +1394,15 @@ function getCached(){
 const CACHE_MAX_BYTES = 3 * 1024 * 1024;
 function saveCache(vod,series,live){
   try{
+    // Le cache ne garde qu'une partie du catalogue : les chaînes du pays choisi
+    // d'abord, sinon un démarrage depuis le cache n'afficherait pas ce pays.
+    const sel=window.PF_XT?PF_XT.getCountry(PF_XT.countries(live,i=>i.country||'')):'';
+    if(sel) live=live.filter(i=>i.country===sel).concat(live.filter(i=>i.country!==sel));
     // Ne stocker que les champs essentiels pour limiter la taille
     const trim=arr=>arr.map(i=>({
       title:i.title,image:i.image,category:i.category,
       url:i.url,stream_id:i.stream_id,series_id:i.series_id,
-      quality:i.quality,isLive:i.isLive,plot:(i.plot||'').slice(0,200)
+      quality:i.quality,isLive:i.isLive,country:i.country,plot:(i.plot||'').slice(0,200)
     }));
     // On mesure le cout reel d'une fiche sur un echantillon, puis on calcule
     // combien il en tient dans le budget. Une seule serialisation complete.
@@ -2529,16 +2539,19 @@ function buildLiveRows(liveItems){
       delete byCat[c];
     }
   });
+  // Beaucoup de rayons (un par pays du monde) : rayons plus courts, le reste
+  // derrière « Voir tout », pour ne pas créer des milliers de cartes.
+  const max=Object.keys(byCat).length>30 ? 20 : LIVE_SHELF_MAX;
   // Priorité (France, Cinéma, Sport…) puis taille.
   return Object.entries(byCat).sort(function(a,b){
     const pa=CATPRIO[a[0]]!==undefined?CATPRIO[a[0]]:80;
     const pb=CATPRIO[b[0]]!==undefined?CATPRIO[b[0]]:80;
     return pa!==pb ? pa-pb : b[1].length-a[1].length;
   }).map(function(e){
-    const cat=e[0], list=liveSortLocalFirst(e[1],globalCount), head=list.slice(0,LIVE_SHELF_MAX);
+    const cat=e[0], list=liveSortLocalFirst(e[1],globalCount), head=list.slice(0,max);
     return {
       title:cat, isLive:true,
-      items:list.length>LIVE_SHELF_MAX
+      items:list.length>max
         ? head.concat([{seeAll:true,gridType:'live',gridCat:cat,catLabel:cat,title:'Voir tout',count:list.length}])
         : head
     };
@@ -2928,12 +2941,12 @@ function openIfacePicker(){
 
 // ── Pays des chaînes TV (xtream.js) ─────────────────────────────────────
 // Filtre AVANT le regroupement : une chaîne peut exister en plusieurs pays.
-// « Tous les pays » : France d'abord, rayons étrangers suffixés du code pays.
+// « Tous les pays » : rayons France d'abord, puis UN rayon par pays étranger.
 function _cosCountryFilter(list){
   if(!window.PF_XT)return list;
   const code=i=>i.country||'', sel=PF_XT.getCountry(PF_XT.countries(list,code));
   const out=PF_XT.filterLive(list,code,sel);
-  out.forEach(i=>{i._ctag=(!sel&&i.country&&i.country!=='FR')?' · '+i.country:'';});
+  out.forEach(i=>{i._cshelf=(!sel&&i.country&&i.country!=='FR')?PF_XT.name(i.country):'';});
   if(sel)return out;
   const k=i=>i.country==='FR'?'':(i.country||'~');
   return out.map((x,n)=>[x,n]).sort((a,b)=>k(a[0]).localeCompare(k(b[0]))||a[1]-b[1]).map(p=>p[0]);
