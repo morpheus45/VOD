@@ -32,14 +32,57 @@ const PER_PAGE   = 48;
 // IntersectionObserver existe depuis Chrome 51 et couvre donc tous les appareils
 // cibles. Les <img> portent data-src ; la vraie source n'est posee qu'a
 // l'approche de l'ecran. Meme remede que celui applique a l'interface TV.
+// Détection « poste bas de gamme » (WebView figé Chrome 61 = PIPSILY CAR). Le
+// test COMPILE de l'optional chaining : s'il échoue, moteur ancien. La chaîne
+// n'est PAS transformée par esbuild → le test reste valable dans le bundle legacy.
+let _LOWEND = false;
+try { new Function("var _o = {}; return _o?.x;"); } catch(e){ _LOWEND = true; }
+
+// Vignette allégée : sur le poste, on demande à TMDB une image w185 (~10 Ko) au
+// lieu du poster 600x900 (~80 Ko) — moins d'octets dans le tunnel VPN, moins de
+// décodage, moins de RAM. Aucun effet sur les autres appareils ni sur fiche/lecteur.
+function _thumbUrl(u){
+  if(!_LOWEND || !u) return u;
+  return u.replace(/(\/\/image\.tmdb\.org\/t\/p\/)[^/]+\//, "$1w185/");
+}
+
+// File d'attente d'images : sur le poste, limite le nombre de téléchargements/
+// décodages SIMULTANÉS. Le WebView Chrome 61 ignore loading="lazy" et lançait
+// 100+ poignées TLS d'un coup à travers le WireGuard logiciel de l'ARMv7 → c'est
+// ce qui rendait le chargement des vignettes interminable. Les autres appareils
+// gardent le comportement direct (_IMG_MAX très élevé).
+const _imgQueue = [];
+let _imgActive = 0;
+const _IMG_MAX = _LOWEND ? 4 : 9999;
+function _pumpImgQueue(){
+  while(_imgActive < _IMG_MAX && _imgQueue.length){
+    const img = _imgQueue.shift();
+    if(!img || !img.isConnected) continue;   // tuile déjà retirée du DOM
+    const src = img.getAttribute("data-src");
+    if(!src) continue;
+    img.removeAttribute("data-src");
+    _imgActive++;
+    const done = function(){ _imgActive--; _pumpImgQueue(); };
+    img.addEventListener("load",  done, { once: true });
+    img.addEventListener("error", done, { once: true });
+    img.src = _thumbUrl(src);
+  }
+}
+function _applyLazy(img){
+  const src = img.getAttribute("data-src");
+  if(!src) return;
+  if(!_LOWEND){ img.removeAttribute("data-src"); img.src = _thumbUrl(src); return; }
+  _imgQueue.push(img);
+  _pumpImgQueue();
+}
+
 const _imgIO = (typeof IntersectionObserver !== "undefined")
   ? new IntersectionObserver(function(entries, obs){
       entries.forEach(function(e){
         if(!e.isIntersecting) return;
         const img = e.target;
         obs.unobserve(img);
-        const src = img.getAttribute("data-src");
-        if(src){ img.removeAttribute("data-src"); img.src = src; }
+        _applyLazy(img);
       });
     }, { rootMargin: "600px" })
   : null;
@@ -53,7 +96,7 @@ function observeLazyImgs(root){
   for(let i = 0; i < imgs.length; i++){
     const img = imgs[i];
     if(_imgIO){ _imgIO.observe(img); }
-    else { const s = img.getAttribute("data-src"); if(s){ img.removeAttribute("data-src"); img.src = s; } }
+    else { _applyLazy(img); }
   }
 }
 const SENTINEL_M = "300px";
@@ -84,6 +127,7 @@ const S = {
   search    : "",
   quality   : "",
   region    : localStorage.getItem("pipsily_region") || "",
+  country   : "",          // pays des chaînes TV ("" = tous) — fixé au chargement du live
   _liveRegionIdx: null,   // construit une fois, resetté si live recharge
   sort      : "title",
   shown     : { vod: 0, series: 0, live: 0 },
@@ -441,7 +485,7 @@ const PipPlayer = {
 
     const ab = abortAfter(10000);
 
-    fetch(apiUrl, { signal: ab.signal, credentials: "omit" })
+    fetch(secureUrl(apiUrl), { signal: ab.signal, credentials: "omit" })
       .then(r => { ab.done(); return r.ok ? r.json() : null; })
       .then(d => {
         const plot = d?.info?.plot
@@ -524,9 +568,10 @@ const PipPlayer = {
     if(!this._item) return;
     const rawUrl = (this._item.url || this._item.stream_url || "").trim();
     if(!rawUrl) return;
-    // PC navigateur : ouvrir URL originale (HTTP) dans un onglet — le navigateur peut la lire
+    // PC navigateur : via le relais HTTPS s'il existe (lisible, et sans
+    // identifiants dans la barre d'adresse) ; sinon l'URL d'origine.
     if(!isIOSContext && typeof window.AndroidBridge === "undefined"){
-      window.open(rawUrl, "_blank", "noopener");
+      window.open(secureUrl(rawUrl), "_blank", "noopener");
       return;
     }
     if(typeof window.AndroidBridge !== "undefined"){
@@ -834,11 +879,17 @@ function _refreshCardProgress(playedItem){
   });
 }
 
-// Upgrade HTTP → HTTPS si la page est servie en HTTPS (évite mixed content sur Android)
+// Flux HTTP depuis une page HTTPS : le navigateur le bloque (contenu mixte).
+// 1) relais HTTPS configuré dans l'admin (xtream.js) → le flux passe par lui,
+//    lecture dans le navigateur sans logiciel externe ;
+// 2) sinon upgrade http→https (échoue sur les serveurs IPTV sans TLS, l'appelant
+//    retente alors l'URL d'origine).
 function secureUrl(url){
   if(!url) return url;
-  if(location.protocol === "https:" && /^http:\/\//i.test(url))
+  if(location.protocol === "https:" && /^http:\/\//i.test(url)){
+    if(window.PF_XT && PF_XT.relay){ const r = PF_XT.relay(url); if(r !== url) return r; }
     return url.replace(/^http:\/\//i, "https://");
+  }
   return url;
 }
 
@@ -906,6 +957,7 @@ function toggleFav(item){
   else favs.unshift({ key, item, at: Date.now() });
   _cacheF = favs.slice(0, 500);             // mettre à jour le cache
   storeSet(STORE.favorites, _cacheF);
+  _favVersion++;                            // invalide le cache filtered() (vue « Favoris »)
   const fav = isFav(item);
   document.querySelectorAll(`.card[data-key="${CSS.escape(key)}"] .fav-btn`).forEach(b => {
     b.classList.toggle("is-fav", fav);
@@ -1120,7 +1172,10 @@ function _idbPut(cle, valeur){
  * @param {string} url  fichier de catalogue, servi par le même domaine
  * @returns {Promise<any|null>}  le JSON, ou null si rien n'est disponible
  */
-async function fetchJsonCached(url){
+// Identifiants Xtream de l'admin appliqués aux URL des catalogues (xtream.js).
+const _xf = d => (window.PF_XT ? window.PF_XT.fix(d) : d);
+async function fetchJsonCached(url){ return _xf(await _fetchJsonCachedRaw(url)); }
+async function _fetchJsonCachedRaw(url){
   let cache = null;
   try { cache = await _idbGet(url); } catch(e) { /* pas de cache : on continue */ }
 
@@ -1146,10 +1201,23 @@ async function fetchJsonCached(url){
 }
 
 async function fetchJson(url){
-  try { const r = await fetch(url); return r.ok ? r.json() : null; } catch { return null; }
+  try { const r = await fetch(url); return r.ok ? _xf(await r.json()) : null; } catch { return null; }
 }
 async function fetchText(url){
-  try { const r = await fetch(url); return r.ok ? r.text() : null; } catch { return null; }
+  try { const r = await fetch(url); return r.ok ? _xf(await r.text()) : null; } catch { return null; }
+}
+
+// Réessaie un chargement JSON au démarrage quand le réseau n'est pas encore
+// prêt (boîtiers/TV qui lancent l'appli AVANT que le Wi-Fi soit monté). Sans
+// ça, un échec réseau au boot laissait le catalogue vide jusqu'à un
+// « Rafraîchir » manuel — seuls les favoris/en-cours (localStorage) s'affichaient.
+async function fetchJsonBoot(url, tries = 4){
+  for(let i = 0; i < tries; i++){
+    const data = await fetchJsonCached(url);
+    if(data) return data;
+    if(i < tries - 1) await new Promise(res => setTimeout(res, 500 * (i + 1))); // 0,5s · 1s · 1,5s
+  }
+  return null;
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -2213,8 +2281,52 @@ function appPolicyFilter(list){
 }
 // </content-policy>
 
+// ── Perf navigation : tri rapide + mémoïsation de filtered() ──────────
+// Sur l'ARMv7 du poste, re-copier + re-trier ~19 000 items à chaque render ET à
+// chaque cran de scroll (loadMore rappelle filtered()) rendait la navigation
+// poussive. On mémoïse le résultat par clé d'état, et on trie via Intl.Collator
+// (bien plus rapide que String.localeCompare appelé par paire).
+const _COLL = (typeof Intl !== "undefined" && Intl.Collator)
+  ? new Intl.Collator(undefined, { sensitivity: "base", numeric: true })
+  : null;
+function _cmpTitle(a, b){ return _COLL ? _COLL.compare(a || "", b || "") : String(a || "").localeCompare(b || ""); }
+
+let _catalogVersion = 0;   // ++ à chaque (re)chargement du catalogue
+let _favVersion     = 0;   // ++ à chaque changement de favoris
+let _fCacheKey = null, _fCacheVal = null;
+function _filterKey(){
+  let adult = 0;
+  try { adult = sessionStorage.getItem("pipsily_adult_unlocked") ? 1 : 0; } catch(e){}
+  return [
+    S.type, S.cat, S.search, S.quality, S.sort, S.region, S.country,
+    document.documentElement.classList.contains("is-tv") ? 1 : 0,
+    adult, _catalogVersion, _favVersion
+  ].join("§");
+}
 function filtered(){
+  const k = _filterKey();
+  if(_fCacheVal && k === _fCacheKey) return _fCacheVal;
+  const v = _computeFiltered();
+  _fCacheKey = _filterKey();   // recalcul APRÈS : _computeFiltered peut réajuster S.cat (verrou adulte)
+  _fCacheVal = v;
+  return v;
+}
+
+// Liste des catégories mémoïsée (recalculée sinon à chaque render() sur ~19 000 items).
+let _catsCache = { key: null, val: null };
+function _categoriesFor(type){
+  const key = type + "§" + _catalogVersion;
+  if(_catsCache.key === key) return _catsCache.val;
+  const all  = type === "vod" ? S.vod : type === "series" ? S.series : S.live;
+  const cats = [...new Set(all.map(x => x.category_name).filter(Boolean))].sort();
+  _catsCache = { key: key, val: cats };
+  return cats;
+}
+
+function _computeFiltered(){
   let items = S.type === "vod" ? [...S.vod] : S.type === "series" ? [...S.series] : [...S.live];
+  // Live : pays choisi (les chaînes sans code pays restent toujours visibles)
+  if(S.type === "live" && window.PF_XT) items = PF_XT.filterLive(items, _xCode, S.country);
   // VOSTFR toujours masqué
   items = items.filter(x => !_isVostfr(x));
   if(S.cat === "__ADULT__"){
@@ -2240,9 +2352,9 @@ function filtered(){
   // Qualité non applicable au live
   if(S.quality && S.type !== "live") items = items.filter(x => x.quality === S.quality);
   if(S.sort === "category")
-    items.sort((a,b) => a.category_name.localeCompare(b.category_name)||a.title.localeCompare(b.title));
+    items.sort((a,b) => _cmpTitle(a.category_name, b.category_name) || _cmpTitle(a.title, b.title));
   else if(S.sort !== "recent")
-    items.sort((a,b) => a.title.localeCompare(b.title));
+    items.sort((a,b) => _cmpTitle(a.title, b.title));
 
   // ── Live : filtre régional (préférence utilisateur, index auto-construit) ──
   // Logique : si une variante régionale correspond → on la montre.
@@ -2408,6 +2520,12 @@ function filtered(){
       if(pa !== pb) return pa - pb;             // hors TNT → ordre catégorie
       return a.title.localeCompare(b.title);    // puis alphabétique (ordre stable)
     });
+  }
+
+  // ── Live, tous pays : regroupés par pays, France d'abord, ordre interne conservé ──
+  if(S.type === "live" && !S.country && window.PF_XT){
+    const _ck = x => { const c = PF_XT.country(x.category_name); return c === "FR" ? "" : (c || "~"); };
+    items = items.map((x, i) => [x, i]).sort((a, b) => _ck(a[0]).localeCompare(_ck(b[0])) || a[1] - b[1]).map(p => p[0]);
   }
 
   // Filtre favoris uniquement (bouton ❤️ dans la barre)
@@ -3201,8 +3319,9 @@ function render(){
     );
   }
 
-  const all  = S.type === "vod" ? S.vod : S.type === "series" ? S.series : S.live;
-  const cats = [...new Set(all.map(x => x.category_name).filter(Boolean))].sort();
+  const cats = S.type === "live" && S.country && window.PF_XT
+    ? _categoriesFor("live").filter(c => { const k = PF_XT.country(c); return !k || k === S.country; })
+    : _categoriesFor(S.type);
   // Exclure les catégories adultes du <select> pour éviter le contournement du filtre 🔞
   const catsForSelect = cats.filter(c => !_isAdultCat(c) && !/vostfr/i.test(c));
   $("categorySelect").innerHTML = `<option value="">Toutes les catégories</option>` +
@@ -3228,6 +3347,22 @@ function render(){
 //  PILLS RÉGION (onglet TV Live)
 // ─────────────────────────────────────────────────────────────────
 
+// Pays des chaînes TV : « Tous les pays » + un bouton par code (FR, UK…), en tête
+// de la barre des régions — les régions françaises ne s'affichent qu'en France.
+function _xCode(x){ return window.PF_XT ? PF_XT.country(x.category_name) : ""; }
+function _countryPillsHtml(){
+  const list = window.PF_XT ? PF_XT.countries(S.live, _xCode) : [];
+  if(!list.length) return "";
+  // Catalogue mondial (des dizaines de pays) : une liste déroulante, pas 90 pastilles.
+  if(list.length > 12) return `<select class="quality-pill quality-pill--active" data-ctry-sel aria-label="Pays des chaînes" style="max-width:240px;cursor:pointer;background-color:#1b2033;color:#fff">` +
+    `<option value="">🌍 Tous les pays</option>` +
+    list.map(c => `<option value="${esc(c)}"${c === S.country ? " selected" : ""}>${esc(PF_XT.label(c))}</option>`).join("") +
+    `</select><span class="pill-sep" aria-hidden="true" style="flex:0 0 1px;align-self:stretch;margin:4px 6px;background:rgba(255,255,255,.18)"></span>`;
+  return `<button class="quality-pill ${!S.country ? "quality-pill--active" : ""}" data-ctry="">🌍 Tous les pays</button>` +
+    list.map(c => `<button class="quality-pill ${c === S.country ? "quality-pill--active" : ""}" data-ctry="${esc(c)}">${esc(PF_XT.label(c))}</button>`).join("") +
+    `<span class="pill-sep" aria-hidden="true" style="flex:0 0 1px;align-self:stretch;margin:4px 6px;background:rgba(255,255,255,.18)"></span>`;
+}
+
 function _renderRegionPills(container){
   if(!container) return;
   container.hidden = false;
@@ -3238,14 +3373,20 @@ function _renderRegionPills(container){
 
   const cur = S.region.toLowerCase();
 
-  // Pill "Tout" + une pill par région détectée
-  container.innerHTML =
-    `<button class="quality-pill ${!S.region ? "quality-pill--active" : ""}" data-rgn="">🌍 Tout</button>` +
+  // Pays, puis pill "Tout" + une pill par région détectée (France uniquement)
+  const showRegions = !S.country || S.country === "FR";
+  container.innerHTML = _countryPillsHtml() + (!showRegions ? "" :
+    `<button class="quality-pill ${!S.region ? "quality-pill--active" : ""}" data-rgn="">📍 Toutes régions</button>` +
     regions.map(r => {
       const lc = r.toLowerCase();
       return `<button class="quality-pill ${lc === cur ? "quality-pill--active" : ""}" data-rgn="${esc(lc)}">${esc(r.charAt(0).toUpperCase()+r.slice(1))}</button>`;
-    }).join("");
+    }).join(""));
 
+  const ctrySel = container.querySelector("[data-ctry-sel]");
+  if(ctrySel) ctrySel.onchange = () => { S.country = ctrySel.value; PF_XT.setCountry(S.country); S.cat = ""; render(); };
+  container.querySelectorAll("[data-ctry]").forEach(btn => {
+    btn.onclick = () => { S.country = btn.dataset.ctry; PF_XT.setCountry(S.country); S.cat = ""; render(); };
+  });
   // Gestionnaire de clic sur chaque pill
   container.querySelectorAll("[data-rgn]").forEach(btn => {
     btn.onclick = () => {
@@ -4524,50 +4665,53 @@ async function boot(){
   // ── Pré-chargement de l'index épisodes (1 Ko, non bloquant) ──
   getEpMap();  // charge episodes_map.json en avance (1 Ko seulement)
 
-  // ── Chargement VOD + Séries + Live + index en parallèle ──
-  const [vodJson, seriesJson, liveJson, epIndex] = await Promise.all([
-    fetchJsonCached("vod.json"),
-    fetchJsonCached("series.json"),
-    fetchJsonCached("live.json"),
-    fetchJson("episodes_index.json")   // 4 Ko : rien à gagner à le mettre en cache
-  ]);
+  // ── Chargement catalogue (VOD + Séries + Live + date) ──────────────
+  // Isolé dans une fonction ré-exécutable pour l'auto-réparation réseau :
+  // si le catalogue arrive vide (réseau pas prêt au démarrage), on relance.
+  async function loadCatalog(){
+    const [vodJson, seriesJson, liveJson, epIndex] = await Promise.all([
+      fetchJsonBoot("vod.json"),
+      fetchJsonBoot("series.json"),
+      fetchJsonBoot("live.json"),
+      fetchJson("episodes_index.json")   // 4 Ko : rien à gagner à le mettre en cache
+    ]);
 
-  if(vodJson){ S.vod = appPolicyFilter(normalizeItems(extractArr(vodJson), "vod")); }
-  else {
-    const vodM3u = await fetchText("vod.m3u");
-    if(vodM3u){ S.vod = appPolicyFilter(parseM3U(vodM3u, "vod")); }
-  }
+    if(vodJson){ S.vod = appPolicyFilter(normalizeItems(extractArr(vodJson), "vod")); }
+    else {
+      const vodM3u = await fetchText("vod.m3u");
+      if(vodM3u){ S.vod = appPolicyFilter(parseM3U(vodM3u, "vod")); }
+    }
 
-  if(seriesJson){ S.series = appPolicyFilter(normalizeItems(extractArr(seriesJson), "series")); }
-  else {
-    const seriesM3u = await fetchText("series.m3u");
-    if(seriesM3u){ S.series = appPolicyFilter(parseM3U(seriesM3u, "series")); }
-  }
+    if(seriesJson){ S.series = appPolicyFilter(normalizeItems(extractArr(seriesJson), "series")); }
+    else {
+      const seriesM3u = await fetchText("series.m3u");
+      if(seriesM3u){ S.series = appPolicyFilter(parseM3U(seriesM3u, "series")); }
+    }
 
-  if(liveJson){
-    // Les items live ont déjà type:"live" dans le JSON — normalisation légère
-    const liveItems = extractArr(liveJson);
-    S._liveRegionIdx = null; // reset index quand les données live changent
-    S.live = appPolicyFilter(liveItems.map((x, i) => ({  // normalisation
-      id           : x.id || x.stream_id || String(i),
-      stream_id    : x.stream_id || x.id || String(i),
-      title        : x.title || x.name || "Sans titre",
-      category_id  : x.category_id || "",
-      category_name: x.category_name || "Autre",
-      stream_icon  : x.stream_icon || x.image || "",
-      stream_url   : x.stream_url || x.url || "",
-      url          : x.stream_url || x.url || "",
-      plot         : "",
-      type         : "live",
-      quality      : ""
-    })));
-    // Construire l'index régional immédiatement → peupler pipsily_available_regions
-    // pour que les pills de région soient disponibles dès le premier affichage du live.
-    if(S.live.length) S._liveRegionIdx = _buildLiveRegionIdx(S.live);
-  }
+    if(liveJson){
+      // Les items live ont déjà type:"live" dans le JSON — normalisation légère
+      const liveItems = extractArr(liveJson);
+      S._liveRegionIdx = null; // reset index quand les données live changent
+      S.live = appPolicyFilter(liveItems.map((x, i) => ({  // normalisation
+        id           : x.id || x.stream_id || String(i),
+        stream_id    : x.stream_id || x.id || String(i),
+        title        : x.title || x.name || "Sans titre",
+        category_id  : x.category_id || "",
+        category_name: x.category_name || "Autre",
+        stream_icon  : x.stream_icon || x.image || "",
+        stream_url   : x.stream_url || x.url || "",
+        url          : x.stream_url || x.url || "",
+        plot         : "",
+        type         : "live",
+        quality      : ""
+      })));
+      // Construire l'index régional immédiatement → peupler pipsily_available_regions
+      // pour que les pills de région soient disponibles dès le premier affichage du live.
+      if(S.live.length) S._liveRegionIdx = _buildLiveRegionIdx(S.live);
+      if(window.PF_XT) S.country = PF_XT.getCountry(PF_XT.countries(S.live, _xCode));
+    }
 
-  // ── Afficher date dernière mise à jour dans la barre fixe ──
-  {
+    // ── Afficher date dernière mise à jour dans la barre fixe ──
     const el = document.getElementById("lastUpdateDate");
     if(el){
       if(epIndex?.generated){
@@ -4579,7 +4723,12 @@ async function boot(){
         el.textContent = "Catalogue à jour";
       }
     }
+
+    _catalogVersion++;               // invalide les caches filtered() / catégories
+    return !!(S.vod.length || S.series.length || S.live.length);
   }
+
+  const _catalogOk = await loadCatalog();
 
   // ── Restaurer la section si on revient du lecteur ──────────────────
   {
@@ -4602,6 +4751,26 @@ async function boot(){
 
   renderNouveautes();
   render();
+
+  // ── Auto-réparation : catalogue vide au démarrage (réseau pas prêt) ──
+  // Symptôme : seuls les favoris/en-cours (localStorage) s'affichaient et il
+  // fallait « Rafraîchir » à la main. On relance dès que la connexion revient
+  // (événement « online ») + quelques essais espacés, puis on re-rend.
+  if(!_catalogOk){
+    console.warn("[PIPSILY] catalogue vide au démarrage — auto-réparation réseau activée");
+    let _healed = false;
+    const _heal = async () => {
+      if(_healed) return;
+      if(await loadCatalog()){
+        _healed = true;
+        window.removeEventListener("online", _heal);
+        renderNouveautes();
+        render();
+      }
+    };
+    window.addEventListener("online", _heal);
+    [3000, 7000, 14000, 22000].forEach(ms => setTimeout(_heal, ms));
+  }
 
   // ── TV : focus initial sur le bouton actif (Films) après 1er render ──
   if(document.documentElement.classList.contains("is-tv")){

@@ -66,16 +66,53 @@ const STORE = {
   progress: "pf_progress_v4"
 };
 const PER_PAGE = 48;
+let _LOWEND = false;
+try {
+  new Function("var _o = {}; return _o?.x;");
+} catch (e) {
+  _LOWEND = true;
+}
+function _thumbUrl(u) {
+  if (!_LOWEND || !u) return u;
+  return u.replace(/(\/\/image\.tmdb\.org\/t\/p\/)[^/]+\//, "$1w185/");
+}
+const _imgQueue = [];
+let _imgActive = 0;
+const _IMG_MAX = _LOWEND ? 4 : 9999;
+function _pumpImgQueue() {
+  while (_imgActive < _IMG_MAX && _imgQueue.length) {
+    const img = _imgQueue.shift();
+    if (!img || !img.isConnected) continue;
+    const src = img.getAttribute("data-src");
+    if (!src) continue;
+    img.removeAttribute("data-src");
+    _imgActive++;
+    const done = function() {
+      _imgActive--;
+      _pumpImgQueue();
+    };
+    img.addEventListener("load", done, { once: true });
+    img.addEventListener("error", done, { once: true });
+    img.src = _thumbUrl(src);
+  }
+}
+function _applyLazy(img) {
+  const src = img.getAttribute("data-src");
+  if (!src) return;
+  if (!_LOWEND) {
+    img.removeAttribute("data-src");
+    img.src = _thumbUrl(src);
+    return;
+  }
+  _imgQueue.push(img);
+  _pumpImgQueue();
+}
 const _imgIO = typeof IntersectionObserver !== "undefined" ? new IntersectionObserver(function(entries, obs) {
   entries.forEach(function(e) {
     if (!e.isIntersecting) return;
     const img = e.target;
     obs.unobserve(img);
-    const src = img.getAttribute("data-src");
-    if (src) {
-      img.removeAttribute("data-src");
-      img.src = src;
-    }
+    _applyLazy(img);
   });
 }, { rootMargin: "600px" }) : null;
 function observeLazyImgs(root) {
@@ -86,11 +123,7 @@ function observeLazyImgs(root) {
     if (_imgIO) {
       _imgIO.observe(img);
     } else {
-      const s = img.getAttribute("data-src");
-      if (s) {
-        img.removeAttribute("data-src");
-        img.src = s;
-      }
+      _applyLazy(img);
     }
   }
 }
@@ -107,6 +140,8 @@ const S = {
   search: "",
   quality: "",
   region: localStorage.getItem("pipsily_region") || "",
+  country: "",
+  // pays des chaînes TV ("" = tous) — fixé au chargement du live
   _liveRegionIdx: null,
   // construit une fois, resetté si live recharge
   sort: "title",
@@ -404,7 +439,7 @@ const PipPlayer = {
     const action = isSeries ? `get_series_info&series_id=${id}` : `get_vod_info&vod_id=${id}`;
     const apiUrl = `${creds.base}/player_api.php?username=${encodeURIComponent(creds.username)}&password=${encodeURIComponent(creds.password)}&action=${action}`;
     const ab = abortAfter(1e4);
-    fetch(apiUrl, { signal: ab.signal, credentials: "omit" }).then((r) => {
+    fetch(secureUrl(apiUrl), { signal: ab.signal, credentials: "omit" }).then((r) => {
       ab.done();
       return r.ok ? r.json() : null;
     }).then((d) => {
@@ -486,7 +521,7 @@ const PipPlayer = {
     const rawUrl = (this._item.url || this._item.stream_url || "").trim();
     if (!rawUrl) return;
     if (!isIOSContext && typeof window.AndroidBridge === "undefined") {
-      window.open(rawUrl, "_blank", "noopener");
+      window.open(secureUrl(rawUrl), "_blank", "noopener");
       return;
     }
     if (typeof window.AndroidBridge !== "undefined") {
@@ -764,8 +799,13 @@ function _refreshCardProgress(playedItem) {
 }
 function secureUrl(url) {
   if (!url) return url;
-  if (location.protocol === "https:" && /^http:\/\//i.test(url))
+  if (location.protocol === "https:" && /^http:\/\//i.test(url)) {
+    if (window.PF_XT && PF_XT.relay) {
+      const r = PF_XT.relay(url);
+      if (r !== url) return r;
+    }
     return url.replace(/^http:\/\//i, "https://");
+  }
   return url;
 }
 function preparePlutoUrl(url) {
@@ -821,6 +861,7 @@ function toggleFav(item) {
   else favs.unshift({ key, item, at: Date.now() });
   _cacheF = favs.slice(0, 500);
   storeSet(STORE.favorites, _cacheF);
+  _favVersion++;
   const fav = isFav(item);
   document.querySelectorAll(`.card[data-key="${CSS.escape(key)}"] .fav-btn`).forEach((b) => {
     b.classList.toggle("is-fav", fav);
@@ -963,7 +1004,11 @@ function _idbPut(cle, valeur) {
     tx.onabort = () => reject(tx.error);
   }));
 }
+const _xf = (d) => window.PF_XT ? window.PF_XT.fix(d) : d;
 async function fetchJsonCached(url) {
+  return _xf(await _fetchJsonCachedRaw(url));
+}
+async function _fetchJsonCachedRaw(url) {
   let cache = null;
   try {
     cache = await _idbGet(url);
@@ -993,7 +1038,7 @@ async function fetchJsonCached(url) {
 async function fetchJson(url) {
   try {
     const r = await fetch(url);
-    return r.ok ? r.json() : null;
+    return r.ok ? _xf(await r.json()) : null;
   } catch (e) {
     return null;
   }
@@ -1001,10 +1046,18 @@ async function fetchJson(url) {
 async function fetchText(url) {
   try {
     const r = await fetch(url);
-    return r.ok ? r.text() : null;
+    return r.ok ? _xf(await r.text()) : null;
   } catch (e) {
     return null;
   }
+}
+async function fetchJsonBoot(url, tries = 4) {
+  for (let i = 0; i < tries; i++) {
+    const data = await fetchJsonCached(url);
+    if (data) return data;
+    if (i < tries - 1) await new Promise((res) => setTimeout(res, 500 * (i + 1)));
+  }
+  return null;
 }
 let _epMap = null;
 let _epMapPromise = null;
@@ -1900,8 +1953,53 @@ function appPolicyFilter(list) {
   if (!A || !A.contentFilter) return list || [];
   return A.contentFilter(list, "category_name", S._contentPolicy);
 }
+const _COLL = typeof Intl !== "undefined" && Intl.Collator ? new Intl.Collator(void 0, { sensitivity: "base", numeric: true }) : null;
+function _cmpTitle(a, b) {
+  return _COLL ? _COLL.compare(a || "", b || "") : String(a || "").localeCompare(b || "");
+}
+let _catalogVersion = 0;
+let _favVersion = 0;
+let _fCacheKey = null, _fCacheVal = null;
+function _filterKey() {
+  let adult = 0;
+  try {
+    adult = sessionStorage.getItem("pipsily_adult_unlocked") ? 1 : 0;
+  } catch (e) {
+  }
+  return [
+    S.type,
+    S.cat,
+    S.search,
+    S.quality,
+    S.sort,
+    S.region,
+    S.country,
+    document.documentElement.classList.contains("is-tv") ? 1 : 0,
+    adult,
+    _catalogVersion,
+    _favVersion
+  ].join("§");
+}
 function filtered() {
+  const k = _filterKey();
+  if (_fCacheVal && k === _fCacheKey) return _fCacheVal;
+  const v = _computeFiltered();
+  _fCacheKey = _filterKey();
+  _fCacheVal = v;
+  return v;
+}
+let _catsCache = { key: null, val: null };
+function _categoriesFor(type) {
+  const key = type + "§" + _catalogVersion;
+  if (_catsCache.key === key) return _catsCache.val;
+  const all = type === "vod" ? S.vod : type === "series" ? S.series : S.live;
+  const cats = [...new Set(all.map((x) => x.category_name).filter(Boolean))].sort();
+  _catsCache = { key, val: cats };
+  return cats;
+}
+function _computeFiltered() {
   let items = S.type === "vod" ? [...S.vod] : S.type === "series" ? [...S.series] : [...S.live];
+  if (S.type === "live" && window.PF_XT) items = PF_XT.filterLive(items, _xCode, S.country);
   items = items.filter((x) => !_isVostfr(x));
   if (S.cat === "__ADULT__") {
     if (sessionStorage.getItem("pipsily_adult_unlocked")) {
@@ -1923,9 +2021,9 @@ function filtered() {
   }
   if (S.quality && S.type !== "live") items = items.filter((x) => x.quality === S.quality);
   if (S.sort === "category")
-    items.sort((a, b) => a.category_name.localeCompare(b.category_name) || a.title.localeCompare(b.title));
+    items.sort((a, b) => _cmpTitle(a.category_name, b.category_name) || _cmpTitle(a.title, b.title));
   else if (S.sort !== "recent")
-    items.sort((a, b) => a.title.localeCompare(b.title));
+    items.sort((a, b) => _cmpTitle(a.title, b.title));
   if (S.type === "live" && S.region) {
     if (!S._liveRegionIdx) S._liveRegionIdx = _buildLiveRegionIdx(S.live);
     const { regionSet } = S._liveRegionIdx;
@@ -2067,6 +2165,13 @@ function filtered() {
       if (pa !== pb) return pa - pb;
       return a.title.localeCompare(b.title);
     });
+  }
+  if (S.type === "live" && !S.country && window.PF_XT) {
+    const _ck = (x) => {
+      const c = PF_XT.country(x.category_name);
+      return c === "FR" ? "" : c || "~";
+    };
+    items = items.map((x, i) => [x, i]).sort((a, b) => _ck(a[0]).localeCompare(_ck(b[0])) || a[1] - b[1]).map((p) => p[0]);
   }
   if (S.favOnly) {
     if (S.type === "live") items = items.filter((g) => isFav(g));
@@ -2918,8 +3023,10 @@ function render() {
       (p) => p.classList.toggle("quality-pill--active", p.dataset.q === S.quality)
     );
   }
-  const all = S.type === "vod" ? S.vod : S.type === "series" ? S.series : S.live;
-  const cats = [...new Set(all.map((x) => x.category_name).filter(Boolean))].sort();
+  const cats = S.type === "live" && S.country && window.PF_XT ? _categoriesFor("live").filter((c) => {
+    const k = PF_XT.country(c);
+    return !k || k === S.country;
+  }) : _categoriesFor(S.type);
   const catsForSelect = cats.filter((c) => !_isAdultCat(c) && !/vostfr/i.test(c));
   $("categorySelect").innerHTML = `<option value="">Toutes les catégories</option>` + catsForSelect.map((c) => `<option value="${esc(c)}"${c === S.cat ? " selected" : ""}>${esc(displayCat(c))}</option>`).join("");
   renderCatPills(cats);
@@ -2930,6 +3037,15 @@ function render() {
   if (useNetflix) renderNetflixRows();
   else renderGrid(true);
 }
+function _xCode(x) {
+  return window.PF_XT ? PF_XT.country(x.category_name) : "";
+}
+function _countryPillsHtml() {
+  const list = window.PF_XT ? PF_XT.countries(S.live, _xCode) : [];
+  if (!list.length) return "";
+  if (list.length > 12) return `<select class="quality-pill quality-pill--active" data-ctry-sel aria-label="Pays des chaînes" style="max-width:240px;cursor:pointer;background-color:#1b2033;color:#fff"><option value="">🌍 Tous les pays</option>` + list.map((c) => `<option value="${esc(c)}"${c === S.country ? " selected" : ""}>${esc(PF_XT.label(c))}</option>`).join("") + `</select><span class="pill-sep" aria-hidden="true" style="flex:0 0 1px;align-self:stretch;margin:4px 6px;background:rgba(255,255,255,.18)"></span>`;
+  return `<button class="quality-pill ${!S.country ? "quality-pill--active" : ""}" data-ctry="">🌍 Tous les pays</button>` + list.map((c) => `<button class="quality-pill ${c === S.country ? "quality-pill--active" : ""}" data-ctry="${esc(c)}">${esc(PF_XT.label(c))}</button>`).join("") + `<span class="pill-sep" aria-hidden="true" style="flex:0 0 1px;align-self:stretch;margin:4px 6px;background:rgba(255,255,255,.18)"></span>`;
+}
 function _renderRegionPills(container) {
   if (!container) return;
   container.hidden = false;
@@ -2939,10 +3055,26 @@ function _renderRegionPills(container) {
   } catch (e) {
   }
   const cur = S.region.toLowerCase();
-  container.innerHTML = `<button class="quality-pill ${!S.region ? "quality-pill--active" : ""}" data-rgn="">🌍 Tout</button>` + regions.map((r) => {
+  const showRegions = !S.country || S.country === "FR";
+  container.innerHTML = _countryPillsHtml() + (!showRegions ? "" : `<button class="quality-pill ${!S.region ? "quality-pill--active" : ""}" data-rgn="">📍 Toutes régions</button>` + regions.map((r) => {
     const lc = r.toLowerCase();
     return `<button class="quality-pill ${lc === cur ? "quality-pill--active" : ""}" data-rgn="${esc(lc)}">${esc(r.charAt(0).toUpperCase() + r.slice(1))}</button>`;
-  }).join("");
+  }).join(""));
+  const ctrySel = container.querySelector("[data-ctry-sel]");
+  if (ctrySel) ctrySel.onchange = () => {
+    S.country = ctrySel.value;
+    PF_XT.setCountry(S.country);
+    S.cat = "";
+    render();
+  };
+  container.querySelectorAll("[data-ctry]").forEach((btn) => {
+    btn.onclick = () => {
+      S.country = btn.dataset.ctry;
+      PF_XT.setCountry(S.country);
+      S.cat = "";
+      render();
+    };
+  });
   container.querySelectorAll("[data-rgn]").forEach((btn) => {
     btn.onclick = () => {
       const val = btn.dataset.rgn;
@@ -4161,49 +4293,50 @@ async function boot() {
     }
   }, true);
   getEpMap();
-  const [vodJson, seriesJson, liveJson, epIndex] = await Promise.all([
-    fetchJsonCached("vod.json"),
-    fetchJsonCached("series.json"),
-    fetchJsonCached("live.json"),
-    fetchJson("episodes_index.json")
-    // 4 Ko : rien à gagner à le mettre en cache
-  ]);
-  if (vodJson) {
-    S.vod = appPolicyFilter(normalizeItems(extractArr(vodJson), "vod"));
-  } else {
-    const vodM3u = await fetchText("vod.m3u");
-    if (vodM3u) {
-      S.vod = appPolicyFilter(parseM3U(vodM3u, "vod"));
+  async function loadCatalog() {
+    const [vodJson, seriesJson, liveJson, epIndex] = await Promise.all([
+      fetchJsonBoot("vod.json"),
+      fetchJsonBoot("series.json"),
+      fetchJsonBoot("live.json"),
+      fetchJson("episodes_index.json")
+      // 4 Ko : rien à gagner à le mettre en cache
+    ]);
+    if (vodJson) {
+      S.vod = appPolicyFilter(normalizeItems(extractArr(vodJson), "vod"));
+    } else {
+      const vodM3u = await fetchText("vod.m3u");
+      if (vodM3u) {
+        S.vod = appPolicyFilter(parseM3U(vodM3u, "vod"));
+      }
     }
-  }
-  if (seriesJson) {
-    S.series = appPolicyFilter(normalizeItems(extractArr(seriesJson), "series"));
-  } else {
-    const seriesM3u = await fetchText("series.m3u");
-    if (seriesM3u) {
-      S.series = appPolicyFilter(parseM3U(seriesM3u, "series"));
+    if (seriesJson) {
+      S.series = appPolicyFilter(normalizeItems(extractArr(seriesJson), "series"));
+    } else {
+      const seriesM3u = await fetchText("series.m3u");
+      if (seriesM3u) {
+        S.series = appPolicyFilter(parseM3U(seriesM3u, "series"));
+      }
     }
-  }
-  if (liveJson) {
-    const liveItems = extractArr(liveJson);
-    S._liveRegionIdx = null;
-    S.live = appPolicyFilter(liveItems.map((x, i) => ({
-      // normalisation
-      id: x.id || x.stream_id || String(i),
-      stream_id: x.stream_id || x.id || String(i),
-      title: x.title || x.name || "Sans titre",
-      category_id: x.category_id || "",
-      category_name: x.category_name || "Autre",
-      stream_icon: x.stream_icon || x.image || "",
-      stream_url: x.stream_url || x.url || "",
-      url: x.stream_url || x.url || "",
-      plot: "",
-      type: "live",
-      quality: ""
-    })));
-    if (S.live.length) S._liveRegionIdx = _buildLiveRegionIdx(S.live);
-  }
-  {
+    if (liveJson) {
+      const liveItems = extractArr(liveJson);
+      S._liveRegionIdx = null;
+      S.live = appPolicyFilter(liveItems.map((x, i) => ({
+        // normalisation
+        id: x.id || x.stream_id || String(i),
+        stream_id: x.stream_id || x.id || String(i),
+        title: x.title || x.name || "Sans titre",
+        category_id: x.category_id || "",
+        category_name: x.category_name || "Autre",
+        stream_icon: x.stream_icon || x.image || "",
+        stream_url: x.stream_url || x.url || "",
+        url: x.stream_url || x.url || "",
+        plot: "",
+        type: "live",
+        quality: ""
+      })));
+      if (S.live.length) S._liveRegionIdx = _buildLiveRegionIdx(S.live);
+      if (window.PF_XT) S.country = PF_XT.getCountry(PF_XT.countries(S.live, _xCode));
+    }
     const el = document.getElementById("lastUpdateDate");
     if (el) {
       if (epIndex == null ? void 0 : epIndex.generated) {
@@ -4215,7 +4348,10 @@ async function boot() {
         el.textContent = "Catalogue à jour";
       }
     }
+    _catalogVersion++;
+    return !!(S.vod.length || S.series.length || S.live.length);
   }
+  const _catalogOk = await loadCatalog();
   {
     const _ctx = (() => {
       try {
@@ -4239,6 +4375,21 @@ async function boot() {
   }
   renderNouveautes();
   render();
+  if (!_catalogOk) {
+    console.warn("[PIPSILY] catalogue vide au démarrage — auto-réparation réseau activée");
+    let _healed = false;
+    const _heal = async () => {
+      if (_healed) return;
+      if (await loadCatalog()) {
+        _healed = true;
+        window.removeEventListener("online", _heal);
+        renderNouveautes();
+        render();
+      }
+    };
+    window.addEventListener("online", _heal);
+    [3e3, 7e3, 14e3, 22e3].forEach((ms) => setTimeout(_heal, ms));
+  }
   if (document.documentElement.classList.contains("is-tv")) {
     setTimeout(() => {
       const btn = document.querySelector(".nav-btn.active") || document.querySelector(".nav-btn");

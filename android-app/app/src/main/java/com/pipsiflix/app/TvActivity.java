@@ -220,7 +220,11 @@ public class TvActivity extends FragmentActivity implements TextureView.SurfaceT
                 if (!request.isForMainFrame()) return;   // ignorer images / CDN
                 Log.e(TAG, "Erreur page : " + error.getErrorCode() + " " + error.getDescription());
                 showLoadError(view, "Connexion impossible",
-                    "Code " + error.getErrorCode() + " — " + error.getDescription());
+                    "Code " + error.getErrorCode() + " — " + error.getDescription()
+                  + "<br>Nouvel essai automatique dans quelques secondes…");
+                // Au demarrage de la box, PIPSILY (launcher) part souvent avant
+                // que le reseau soit pret : on reessaie seul, 5 min au plus.
+                if (loadRetries++ < 60) view.postDelayed(() -> view.loadUrl(APP_URL), 5000);
             }
 
             // ── Certificat TLS refusé ────────────────────────────────────
@@ -554,6 +558,8 @@ public class TvActivity extends FragmentActivity implements TextureView.SurfaceT
      * Affiche un écran d'erreur LISIBLE dans le WebView au lieu d'une page
      * blanche. Sans ça, tout échec de chargement était silencieux.
      */
+    private int loadRetries = 0;
+
     private void showLoadError(WebView view, String title, String detail) {
         String html =
             "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"

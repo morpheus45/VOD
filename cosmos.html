@@ -33,6 +33,7 @@
     document.write('<scr' + 'ipt src="' + srcs[i] + '"></scr' + 'ipt>');
 })();
 </script>
+<script src="xtream.js?v=4"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <script>
@@ -194,7 +195,15 @@ html,body{
 #hero{
   height:540px;flex-shrink:0;
   position:relative;overflow:hidden;
+  transition:height .25s cubic-bezier(.23,1,.32,1);
 }
+/* Parcours des rangees (2e rangee et au-dela) : le hero se replie pour que
+   les cartes aient la place, et se redeploie au retour en haut. */
+#home-view.browse #hero{height:220px}
+#home-view.browse #hero-info{opacity:0;transform:translateY(16px);pointer-events:none;animation:none}
+#home-view.browse #hero-poster{opacity:0}
+#hero-info{transition:opacity .2s cubic-bezier(.23,1,.32,1),transform .25s cubic-bezier(.23,1,.32,1)}
+@media (prefers-reduced-motion:reduce){#hero,#hero-info,#hero-poster{transition:none}}
 /* Backdrop image (plein ecran, sombre) — double couche pour crossfade fluide */
 .hero-bd{
   position:absolute;inset:0;z-index:0;
@@ -217,7 +226,7 @@ html,body{
   width:260px;height:390px;border-radius:14px;object-fit:cover;display:none;
   box-shadow:0 8px 60px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.08),
              0 0 80px rgba(var(--hc),.35);
-  transition:box-shadow 1.5s ease;
+  transition:box-shadow 1.5s ease,opacity .2s cubic-bezier(.23,1,.32,1);
 }
 #hero-poster.vis{display:block}
 #hero-info{
@@ -257,13 +266,6 @@ html,body{
 .btn-info{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.25)}
 .btn-fav {background:rgba(255,255,255,.09);color:rgba(255,255,255,.8);border:1px solid rgba(255,255,255,.18)}
 .btn-hero.foc{box-shadow:0 0 0 3px #fff,0 0 20px rgba(79,142,247,.6);transform:scale(1.05)}
-#hero-dots{
-  position:absolute;bottom:10px;left:50%;transform:translateX(-50%);
-  display:flex;gap:6px;z-index:3;
-}
-.h-dot{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.3);transition:all .2s}
-.h-dot.active{width:20px;border-radius:3px;background:rgba(255,255,255,.88)}
-
 /* ─── CONTENT ROWS ───────────────────────────────────────────────────── */
 #content{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding-bottom:24px}
 #content::-webkit-scrollbar{display:none}
@@ -344,6 +346,10 @@ html,body{
 #grid-title{font-size:13px;font-weight:700;color:var(--dim);text-transform:uppercase;letter-spacing:.8px;margin-bottom:12px}
 #filter-bar{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0 4px}
 #filter-bar::-webkit-scrollbar{display:none}
+/* iOS ne délivre le clic d'un div au document que s'il est « cliquable » */
+#tap-back{display:none}
+@media (hover:none) and (pointer:coarse){#tap-back{display:flex;position:fixed;left:28px;bottom:28px;z-index:150;width:88px;height:88px;border-radius:50%;border:0;background:rgba(20,20,40,.85);color:#fff;font-size:56px;line-height:1;align-items:center;justify-content:center;box-shadow:0 4px 18px rgba(0,0,0,.5);cursor:pointer}}
+.card,.btn-hero,.panel-act-btn,.panel-tab,.pep,.resume-btn,.set-item,.kbk,.qp-item,.cp-item,.fpill,.ni{cursor:pointer;touch-action:manipulation}
 .fpill{
   flex-shrink:0;padding:5px 16px;border-radius:999px;
   background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);
@@ -398,7 +404,8 @@ html,body{
 /* ─── SETTINGS ───────────────────────────────────────────────────────── */
 #settings-view{overflow:hidden}
 .set-title{font-size:24px;font-weight:800;margin-bottom:24px;padding:20px var(--safe) 0}
-.set-list{padding:0 var(--safe);overflow-y:auto;flex:1}
+.set-list{padding:0 var(--safe) 60px;overflow-y:auto;flex:1;scrollbar-width:none}
+.set-list::-webkit-scrollbar{display:none}
 .set-item{
   padding:15px 22px;margin-bottom:10px;min-width:460px;
   border-radius:14px;background:rgba(255,255,255,.06);
@@ -729,6 +736,7 @@ html,body{
 </div>
 
 <div id="app">
+  <button id="tap-back" type="button" aria-label="Retour">‹</button>
 
   <div id="nav-scrim"></div>
 
@@ -800,7 +808,7 @@ html,body{
         <div id="hero-backdrop" class="hero-bd"></div>
         <div id="hero-backdrop2" class="hero-bd"></div>
         <div id="hero-bg-grad"></div>
-        <img id="hero-poster" crossorigin="anonymous" src="" alt="">
+        <img id="hero-poster" src="" alt="">
         <div id="hero-info">
           <div id="hero-badges">
             <span class="hbadge hb-i" id="hb-score"></span>
@@ -814,9 +822,9 @@ html,body{
             <button class="btn-hero btn-play">▶ Lecture</button>
             <button class="btn-hero btn-info">⊕ Détails</button>
             <button class="btn-hero btn-fav">♡ Ma liste</button>
+            <button class="btn-hero btn-ctry" hidden>🌍 Pays</button>
           </div>
         </div>
-        <div id="hero-dots"></div>
       </div>
       <div id="content"></div>
     </div>
@@ -840,11 +848,6 @@ html,body{
         <div id="filter-bar"></div>
       </div>
       <div id="grid-wrap"></div>
-    </div>
-
-    <!-- MA LISTE (Google TV: Bibliothèque) -->
-    <div id="mylist-view" class="view" hidden>
-      <div id="mylist-content"></div>
     </div>
 
     <!-- SETTINGS -->
@@ -988,8 +991,12 @@ html,body{
 'use strict';
 // ══════ CONFIG ══════════════════════════════════════════════════════════
 const GH  = './';
-const API = 'http://goldenlink.live/player_api.php';
-const U   = 'E5G5E39', P = 'RE88M4E';
+// Identifiants Xtream : ceux de l'admin s'ils existent (xtream.js), sinon d'origine.
+const _XC = (window.PF_XT && PF_XT.cfg()) || null;
+const XB  = _XC ? PF_XT.base(_XC) : 'http://goldenlink.live';
+const API = XB+'/player_api.php';
+const U   = _XC ? _XC.user : 'E5G5E39', P = _XC ? _XC.pass : 'RE88M4E';
+const _xf = d => (window.PF_XT ? PF_XT.fix(d) : d);
 // TMDB — s inscrire gratuitement sur themoviedb.org pour une cle personnelle
 const TMDB_KEY = storeGet('tmdb_key','') || '2dca580c2a14b55200e784d157207b4d';
 const TMDB_IMG = 'https://image.tmdb.org/t/p/';
@@ -1009,8 +1016,8 @@ const NAV_SECS = ['search','home','movies','shows','live','vpn','settings'];
 // ══════ STATE ════════════════════════════════════════════════════════════
 const S = {
   sec:'home', zone:'hero',
-  navIdx:0,
-  hBtn:0, heroItem:null, heroPool:[], heroTimer:null, heroDots:0, heroDotIdx:0,
+  navIdx:1,   // onglet Accueil
+  hBtn:0, heroItem:null, heroPool:[], heroTimer:null,
   rows:[], rowIdx:0, cardIdx:0,
   gridItems:[], gridAll:[],
   gridFilter:'', gridQuality:'', gridFavOnly:false, gridSort:'title',
@@ -1064,6 +1071,10 @@ function pctOf(e){
   if(e.pct!=null)return e.pct>1?Math.min(100,e.pct):e.pct*100;
   return 0;
 }
+// Position de reprise en ms : les entrees anciennes de Cosmos sont en ms,
+// celles de Xstream (et desormais de Cosmos) en secondes — aucune lecture ne
+// depasse 100 000 s (27 h), un tel nombre est donc forcement des ms.
+function resumeMs(e){const t=(e&&e.t)||0;return t>100000?t:t*1000;}
 function progPct(i){
   if(!i)return 0;
   // Séries : progression du dernier épisode vu (clés `series_id||SxxExx`, comme Xstream)
@@ -1248,8 +1259,12 @@ function liveBase(title){
 }
 function liveKey(title){ return liveBase(title).toLowerCase().replace(/[^a-z0-9]/g,''); }
 const CATPRIO={'France':10,'Cinéma':15,'Sport':20,'Séries':25,'Info':30,'Enfants':35,'Découverte':40,'Musique':45,'Général':50,'Belgique':60,'Suisse':62,'Canada':64,'Monde':70,'Autres':90};
-function cleanLiveCat(cat){
-  let c=String(cat||'').replace(/\b(eu|fr|be|ch|ca|qc|uk|us|vip|hd|fhd|uhd|4k|sd|hevc)\b/gi,' ')
+// `pays` : code pays de la chaîne (xtream.js). Hors France, le préfixe région/pays
+// est retiré (« EU | DE | SPORTS » → Sport) et les rayons propres à la France
+// (France, Belgique, Monde…) ne s'appliquent pas.
+function cleanLiveCat(cat,pays){
+  const etr=!!pays&&pays!=='FR'&&!!window.PF_XT;
+  let c=String(etr?PF_XT.catRest(cat):(cat||'')).replace(/\b(eu|fr|be|ch|ca|qc|uk|us|vip|hd|fhd|uhd|4k|sd|hevc)\b/gi,' ')
     .replace(/[|_\-]+/g,' ').replace(/\s+/g,' ').trim().toLowerCase();
   const h=k=>c.includes(k);
   if(!c) return 'Général';
@@ -1260,16 +1275,18 @@ function cleanLiveCat(cat){
   if(h('doc')||h('decouv')||h('découv')||h('nature')||h('histoire')||h('science')) return 'Découverte';
   if(h('music')||h('musique')||h('clip')||h('radio')) return 'Musique';
   if(h('info')||h('news')||h('actu')) return 'Info';
-  if(h('belg')) return 'Belgique';
-  if(h('suisse')) return 'Suisse';
-  if(h('canad')||h('quebec')||h('québec')) return 'Canada';
-  if(h('afriq')||h('arab')||h('maghreb')||h('turk')||h('portug')||h('espag')||h('ital')||h('monde')||h('world')) return 'Monde';
-  if(h('france')||h('national')||h('general')||h('général')||h('tnt')||h('dom')||h('tom')||h('metro')) return 'France';
+  if(!etr){
+    if(h('belg')) return 'Belgique';
+    if(h('suisse')) return 'Suisse';
+    if(h('canad')||h('quebec')||h('québec')) return 'Canada';
+    if(h('afriq')||h('arab')||h('maghreb')||h('turk')||h('portug')||h('espag')||h('ital')||h('monde')||h('world')) return 'Monde';
+    if(h('france')||h('national')||h('general')||h('général')||h('tnt')||h('dom')||h('tom')||h('metro')) return 'France';
+  }
   // Capitalisation par MOT. L'ancienne version utilisait \b dans une classe de
   // caracteres, or \b est ASCII : chaque lettre accentuee creait une fausse
   // frontiere de mot, d'ou les libelles bancals vus dans l'interface
   // (Reunion et Caraibes s'affichaient avec une majuscule au milieu du mot).
-  const ACRO={'ppv':'PPV','tv':'TV','tnt':'TNT'};
+  const ACRO={'ppv':'PPV','tv':'TV','tnt':'TNT','espn':'ESPN','nbc':'NBC','abc':'ABC','cbs':'CBS','bbc':'BBC','osn':'OSN','mbc':'MBC','dazn':'DAZN','nba':'NBA','nfl':'NFL','nhl':'NHL','mlb':'MLB','ufc':'UFC'};
   return c.split(' ').map(function(w){
     if(!w) return w;
     if(ACRO[w]) return ACRO[w];
@@ -1295,40 +1312,12 @@ function inferQuality(src){
 }
 
 // ══════ NETWORK ══════════════════════════════════════════════════════════
-// Fetch ASYNCHRONE — Java stocke le resultat, JS poll getAsyncResult() toutes les 150ms
-window._onFetchReady=function(){}; // conserve pour compatibilite Java
-function bridgeFetchAsync(url){
-  return new Promise(resolve=>{
-    if(window.AndroidBridge?.fetchJsonAsync&&window.AndroidBridge?.getAsyncResult){
-      const id='f'+Date.now().toString(36)+Math.random().toString(36).slice(2);
-      try{
-        AndroidBridge.fetchJsonAsync(url,id);
-        let n=0;
-        const poll=setInterval(()=>{
-          n++;
-          try{
-            const raw=AndroidBridge.getAsyncResult(id);
-            if(raw!==null&&raw!==undefined&&raw!==''){
-              clearInterval(poll);
-              let p=null;try{p=JSON.parse(raw);}catch(e){}
-              resolve(p);return;
-            }
-          }catch(e){}
-          if(n>60){clearInterval(poll);resolve(null);} // 9s timeout
-        },150);
-        return;
-      }catch(e){}
-    }
-    // Fallback fetch() navigateur
-    fetch(url).then(r=>r.ok?r.json():null).catch(()=>null).then(resolve);
-  });
-}
-// Legacy sync fallback (conserve pour episodes API)
+// Fetch via le pont Java (synchrone) ou fetch() navigateur
 async function bridgeFetch(url){
   if(window.AndroidBridge?.fetchJson){
-    try{const r=AndroidBridge.fetchJson(url);if(r)return JSON.parse(r);}catch{}
+    try{const r=AndroidBridge.fetchJson(url);if(r)return _xf(JSON.parse(r));}catch{}
   }
-  try{const r=await fetch(url);return r.ok?r.json():null;}catch{return null;}
+  try{const r=await fetch(url);return r.ok?_xf(await r.json()):null;}catch{return null;}
 }
 
 // ══════ NORMALISE ════════════════════════════════════════════════════════
@@ -1374,7 +1363,7 @@ function groupLiveItems(items){
     const key=liveKey(item.title);
     if(!key)return;
     if(!groups[key]){
-      groups[key]={title:liveBase(item.title),image:item.image,category:cleanLiveCat(item.category),isLive:true,variants:[]};
+      groups[key]={title:liveBase(item.title),image:item.image,category:item._cshelf||cleanLiveCat(item.category,item.country),isLive:true,variants:[]};
       order.push(key);
     }
     const g=groups[key];
@@ -1453,11 +1442,15 @@ function getCached(){
 const CACHE_MAX_BYTES = 3 * 1024 * 1024;
 function saveCache(vod,series,live){
   try{
+    // Le cache ne garde qu'une partie du catalogue : les chaînes du pays choisi
+    // d'abord, sinon un démarrage depuis le cache n'afficherait pas ce pays.
+    const sel=window.PF_XT?PF_XT.getCountry(PF_XT.countries(live,i=>i.country||'')):'';
+    if(sel) live=live.filter(i=>i.country===sel).concat(live.filter(i=>i.country!==sel));
     // Ne stocker que les champs essentiels pour limiter la taille
     const trim=arr=>arr.map(i=>({
       title:i.title,image:i.image,category:i.category,
       url:i.url,stream_id:i.stream_id,series_id:i.series_id,
-      quality:i.quality,isLive:i.isLive,plot:(i.plot||'').slice(0,200)
+      quality:i.quality,isLive:i.isLive,country:i.country,plot:(i.plot||'').slice(0,200)
     }));
     // On mesure le cout reel d'une fiche sur un echantillon, puis on calcule
     // combien il en tient dans le budget. Une seule serialisation complete.
@@ -1509,7 +1502,8 @@ async function fetchContentData(){
     image:ch.stream_icon||ch.image||'',
     category:cleanTitle(ch.category_name||ch.category||'Live TV'),
     plot:'',isLive:true,
-    url:ch.stream_url||ch.url||`http://goldenlink.live/live/${U}/${P}/${ch.stream_id||i}.ts`,
+    url:ch.stream_url||ch.url||`${XB}/live/${U}/${P}/${ch.stream_id||i}.ts`,
+    country:window.PF_XT?PF_XT.country(ch.category_name||ch.category||''):'',
     stream_id:ch.stream_id||String(i),
   }));
   return{allVod,allSeries,liveRaw};
@@ -1527,13 +1521,41 @@ async function loadContent(){
       setTimeout(refreshContentSilently,2500);
       return;
     }
-    // 2) Premier lancement ou cache expire : fetch reseau
-    const d=await fetchContentData();
+    // 2) Premier lancement ou cache expire : fetch reseau.
+    //    Reseau pas pret au demarrage (boitier/TV lance avant le Wi-Fi) : on
+    //    reessaie avec backoff avant d'abandonner, sinon l'accueil restait vide
+    //    (seuls favoris/reprendre) jusqu'a un "Rafraichir" manuel.
+    let d=await fetchContentData();
+    for(let i=0; !d && i<3; i++){
+      await new Promise(r=>setTimeout(r,800*(i+1)));  // 0,8s / 1,6s / 2,4s
+      d=await fetchContentData();
+    }
     if(d){
       saveCache(d.allVod,d.allSeries,d.liveRaw);
       buildContent(d.allVod,d.allSeries,d.liveRaw);
+    } else {
+      installContentSelfHeal();  // auto-reparation quand la connexion revient
     }
   }finally{$('loading').hidden=true;}
+}
+
+// Auto-reparation : le catalogue n'a pas pu etre charge au demarrage (reseau
+// absent). On relance des que la connexion revient (evenement "online") + des
+// essais espaces, puis on construit l'accueil — plus besoin de "Rafraichir".
+let _contentHealed=false;
+function installContentSelfHeal(){
+  const heal=async()=>{
+    if(_contentHealed)return;
+    const d=await fetchContentData();
+    if(d&&(d.allVod.length||d.allSeries.length||d.liveRaw.length)){
+      _contentHealed=true;
+      window.removeEventListener('online',heal);
+      saveCache(d.allVod,d.allSeries,d.liveRaw);
+      buildContent(d.allVod,d.allSeries,d.liveRaw);
+    }
+  };
+  window.addEventListener('online',heal);
+  [3000,7000,14000,22000].forEach(ms=>setTimeout(heal,ms));
 }
 
 // Rafraichit le contenu sans spinner ni perturber la navigation.
@@ -1559,7 +1581,7 @@ async function refreshContentSilently(){
       // MAJ silencieuse des donnees, visible au prochain changement d'onglet
       S.allVod=nVod;S.allSeries=nSeries;
       S.allItems=[...S.allVod,...S.allSeries];
-      S.liveItems=_cosRegionFilter(groupLiveItems(policyFilter(d.liveRaw).filter(isClean)));
+      S.liveItems=_cosRegionFilter(groupLiveItems(_cosCountryFilter(S._liveRaw=policyFilter(d.liveRaw).filter(isClean))));
       const cleanItems=S.allItems.filter(i=>isClean(i)&&i.image);
       S.heroPool=shuffle(cleanItems).slice(0,80);
     }
@@ -1593,7 +1615,7 @@ let _navRestored=false;
 function restoreNavPos(){
   if(_navRestored)return; _navRestored=true;
   let p=null; try{ p=JSON.parse(localStorage.getItem('pf_cos_nav')||'null'); }catch(e){}
-  if(!p||!p.sec||p.sec==='home')return;
+  if(!p||!p.sec||p.sec==='home'||p.sec==='grid')return;   // grille : son origine est perdue au reload
   if(Date.now()-(p.ts||0)>3600000)return;              // >1h → on repart à l'accueil
   try{
     gotoSection(p.sec);                                 // re-rend l'onglet (Films/Séries/TV…)
@@ -1612,7 +1634,7 @@ function buildContent(allVod,allSeries,liveRaw){
   allVod=policyFilter(allVod); allSeries=policyFilter(allSeries);
   liveRaw=policyFilter(liveRaw);
   S.allVod=allVod;S.allSeries=allSeries;S.allItems=[...allVod,...allSeries];
-  S.liveItems=_cosRegionFilter(groupLiveItems(liveRaw.filter(isClean)));
+  S.liveItems=_cosRegionFilter(groupLiveItems(_cosCountryFilter(S._liveRaw=liveRaw.filter(isClean))));
   const cleanItems=S.allItems.filter(i=>isClean(i)&&i.image);
   S.heroPool=shuffle(cleanItems).slice(0,80);
 
@@ -1649,6 +1671,7 @@ function buildContent(allVod,allSeries,liveRaw){
   setTimeout(restoreNavPos,50);   // restaure la position si retour d'un reload
   S.heroTimer=setInterval(()=>{
     if(S.zone!=='hero'&&S.zone!=='row')return;
+    if(THEME_LIVE_HERO&&S.zone==='row')return;   // le hero suit déjà la carte focalisée
     if(S.sec==='home'&&S.heroPool.length)setHero(S.heroPool[Math.floor(Math.random()*Math.min(S.heroPool.length,30))]);
   },30000);
 }
@@ -1671,8 +1694,19 @@ function setBackdrop(url){
   };
   pre.src=url;
 }
+// Thèmes « hero vivant » (Vertige) : l'écran entier devient le titre focalisé.
+// Faux dans Cosmos ; scripts/build-nova.js le passe à vrai pour ces thèmes.
+const THEME_LIVE_HERO=false;
+let _lhT=null;
+function liveHeroFocus(item){
+  if(!THEME_LIVE_HERO||!item||item.seeAll||item.isApp)return;
+  clearTimeout(_lhT);
+  _lhT=setTimeout(()=>{if(S.zone==='row'&&S.heroItem!==item)setHero(item);},260);
+}
 function setHero(item){
   if(!item)return;S.heroItem=item;
+  // Une chaine n'a qu'un logo : les themes peuvent le traiter autrement qu'une affiche
+  const _h=$('hero');if(_h)_h.classList.toggle('live-hero',!!item.isLive);
   const hi=$('hero-info');
   if(hi){hi.classList.remove('swap');void hi.offsetWidth;hi.classList.add('swap');}
   const backdrop=$('hero-backdrop'),poster=$('hero-poster');
@@ -1689,14 +1723,17 @@ function setHero(item){
     setBackdrop(item.image);
     const tmp=new Image();tmp.crossOrigin='anonymous';
     tmp.onload=()=>{poster.src=item.image;poster.classList.add('vis');extractColor(tmp,setHeroAmbient);};
-    tmp.onerror=()=>poster.classList.remove('vis');
+    // Hote sans en-tetes CORS (logos de chaines) : l'affiche s'affiche quand
+    // meme, seule la couleur d'ambiance retombe sur le bleu par defaut.
+    tmp.onerror=()=>{poster.src=item.image;poster.classList.add('vis');setHeroAmbient(66,133,244);};
     tmp.src=item.image;
   }else{poster.classList.remove('vis');setBackdrop(null);}
   const fb=document.querySelector('#hero-acts .btn-fav');
   if(fb)fb.textContent=isFav(item)?'♥ Ma liste':'♡ Ma liste';
 
-  // Enrichissement TMDB en arriere-plan (non-bloquant)
-  if(TMDB_KEY){
+  // Enrichissement TMDB en arriere-plan (non-bloquant). Jamais pour une
+  // chaine : « TF1 » trouverait un film au hasard et ecraserait le hero.
+  if(TMDB_KEY&&!item.isLive){
     const capturedItem=item;
     tmdbEnrich(item.title).then(tmdb=>{
       if(!tmdb||S.heroItem!==capturedItem)return; // item a change
@@ -1739,7 +1776,7 @@ function renderRows(rows){
   rows.forEach((row,ri)=>{
     const rowEl=document.createElement('div');
     rowEl.className='row';rowEl.dataset.ri=ri;
-    rowEl.innerHTML=`<div class="row-title"><span class="row-title-accent"></span>${esc(row.title)}</div>`;
+    rowEl.innerHTML=`<div class="row-title" data-n="${pad2(ri+1)}"><span class="row-title-accent"></span>${esc(row.title)}</div>`;
     const items=document.createElement('div');
     items.className='row-items';items.id='ri'+ri;
     const fmt=rowFormat(row);
@@ -1997,9 +2034,9 @@ function closePanel(){
   focus();
 }
 
+let _epMap=null;   // episodes_map.json (90 Ko) lu une seule fois par session
 async function loadSeries(sid){
-  const mapUrl=GH+'episodes_map.json';
-  const map=await bridgeFetch(mapUrl);
+  const map=_epMap||(_epMap=await bridgeFetch(GH+'episodes_map.json'));
   if(map&&map[sid]){
     const partIdx=map[sid];
     const part=await bridgeFetch(GH+`episodes_part${partIdx}.json`);
@@ -2101,7 +2138,7 @@ function renderEps(sNum){
     const div=document.createElement('div');
     div.className='pep'+(done?' done':'')+(hasUrl?'':' locked');div.dataset.ei=i;
     div.innerHTML=`
-      <img class="pep-thumb" src="${esc(ep.thumb||ep.info?.movie_image||S.panelItem.image||BLANK)}" loading="lazy" onerror="this.src='${BLANK}'">
+      <img class="pep-thumb" src="${esc(ep.thumb||ep.info?.movie_image||S.panelItem.image||BLANK)}" loading="lazy" onerror="this.onerror=null;this.src=BLANK">
       <div style="flex:1;min-width:0">
         <div class="pep-code">${esc(code)}${dur?` · ${esc(dur)}`:''}</div>
         <div class="pep-title">${esc(ep.title||ep.info?.name||('Episode '+(i+1)))}</div>
@@ -2144,7 +2181,7 @@ function playPanelEp(ei){
   const prog=getProg()[pk];
   const pct=pctOf(prog);
   if(prog&&pct>10&&pct<92){
-    S.resumeStartMs=prog.t||0;S.resumeBtn=0;
+    S.resumeStartMs=resumeMs(prog);S.resumeBtn=0;
     $('resume-sub').textContent=`${S.panelItem.title} · ${code} · ${Math.round(pct)}% vu`;
     if(S.zone!=='resume')S.resumeRet=S.zone;$('resume-modal').hidden=false;S.zone='resume';focus();return;
   }
@@ -2154,7 +2191,7 @@ function playPanelEp(ei){
 function epUrl(ep){
   let u=ep.stream_url||ep.url||'';
   if(!u){const id=ep.id||ep.stream_id;const ext=ep.ext||ep.container_extension||'mp4';
-    if(id)u='http://goldenlink.live/series/'+U+'/'+P+'/'+id+'.'+ext;}
+    if(id)u=XB+'/series/'+U+'/'+P+'/'+id+'.'+ext;}
   return String(u).replace(/^https?:\/\//i,'http://');
 }
 function doPlayEp(ei,startMs){
@@ -2199,7 +2236,8 @@ function playItem(item,startMs){
       if(B.openVideo){ B.openVideo(url,title); return; }
     }catch(e){}
   }
-  window.location.href=url;
+  // Navigateur / iPad : relais HTTPS si l'admin en a configuré un (contenu mixte)
+  window.location.href=(window.PF_XT&&PF_XT.relay)?PF_XT.relay(url):url;
 }
 window.onAndroidPlayerClosed=function(url,posMs,durMs){
   // Après un auto-advance, l'URL renvoyée est l'épisode réellement en cours →
@@ -2207,7 +2245,9 @@ window.onAndroidPlayerClosed=function(url,posMs,durMs){
   const key=(window._epUrlMap&&window._epUrlMap[url])||S.lastProgKey;
   if(key&&durMs>5000){
     const pct=Math.round((posMs/durMs)*100);
-    saveProg(key,{pct,t:posMs,d:durMs,ts:Date.now()});
+    // t/d en SECONDES, comme Xstream (app.js) : les deux interfaces d'un meme
+    // appareil lisent la meme entree, Cosmos ecrivait des millisecondes.
+    saveProg(key,{pct,t:Math.floor(posMs/1000),d:Math.floor(durMs/1000),ts:Date.now()});
     qAll(`.card[data-prog-key="${key}"]`).forEach(c=>{
       let pb=c.querySelector('.cprog');
       if(!pb&&pct>2){
@@ -2440,7 +2480,7 @@ function playMovie(item){
     const prog=getProg()[String(item.stream_id)];
     const _pct=progPct(item);
     if(_pct>10&&_pct<92){
-      S.resumeStartMs=(prog&&prog.t)||0;S.resumeBtn=0;S.resumeEpIdx=null;
+      S.resumeStartMs=resumeMs(prog);S.resumeBtn=0;S.resumeEpIdx=null;
       $('resume-sub').textContent=`${item.title} · ${Math.round(_pct)}% vu`;
       if(S.zone!=='resume')S.resumeRet=S.zone;$('resume-modal').hidden=false;S.zone='resume';focus();return;
     }
@@ -2466,6 +2506,8 @@ function gotoSection(s){
   // TOUJOURS utiliser home-view — changer son contenu selon le tab (style Google TV)
   showOnlyView('home-view');
   S.sec=s;
+  const _hc=document.querySelector('#hero-acts .btn-ctry');
+  if(_hc){_hc.hidden=(s!=='live');_hc.textContent='🌍 '+_cosCountryLabel();if(s!=='live'&&S.hBtn>2)S.hBtn=0;}
 
   if(s==='home'){
     renderTabHome();
@@ -2475,8 +2517,6 @@ function gotoSection(s){
     renderTabShows();
   }else if(s==='live'){
     renderTabLive();
-  }else if(s==='mylist'){
-    renderTabMyList();
   }
 }
 
@@ -2547,16 +2587,19 @@ function buildLiveRows(liveItems){
       delete byCat[c];
     }
   });
+  // Beaucoup de rayons (un par pays du monde) : rayons plus courts, le reste
+  // derrière « Voir tout », pour ne pas créer des milliers de cartes.
+  const max=Object.keys(byCat).length>30 ? 20 : LIVE_SHELF_MAX;
   // Priorité (France, Cinéma, Sport…) puis taille.
   return Object.entries(byCat).sort(function(a,b){
     const pa=CATPRIO[a[0]]!==undefined?CATPRIO[a[0]]:80;
     const pb=CATPRIO[b[0]]!==undefined?CATPRIO[b[0]]:80;
     return pa!==pb ? pa-pb : b[1].length-a[1].length;
   }).map(function(e){
-    const cat=e[0], list=liveSortLocalFirst(e[1],globalCount), head=list.slice(0,LIVE_SHELF_MAX);
+    const cat=e[0], list=liveSortLocalFirst(e[1],globalCount), head=list.slice(0,max);
     return {
       title:cat, isLive:true,
-      items:list.length>LIVE_SHELF_MAX
+      items:list.length>max
         ? head.concat([{seeAll:true,gridType:'live',gridCat:cat,catLabel:cat,title:'Voir tout',count:list.length}])
         : head
     };
@@ -2754,43 +2797,6 @@ function renderTabLive(){
   renderRows(rows);S.zone='row';S.rowIdx=0;S.cardIdx=0;focus();
 }
 
-function renderTabMyList(){
-  const rows=[];
-  const hist=inProgressItems();
-  if(hist.length)rows.push({title:'Reprendre la lecture',items:hist});
-  const favs=getFavs().map(resolveItem).filter(i=>i&&isClean(i)).slice(0,40);
-  if(favs.length)rows.push({title:'Ma liste',items:favs});
-  if(!rows.length){$('content').innerHTML='<div style="padding:60px var(--safe);font-size:20px;color:var(--dim)">Rien ici — ajoutez des films avec ♡</div>';S.rows=[];return;}
-  S.rows=rows;
-  renderRows(rows);S.zone='row';S.rowIdx=0;S.cardIdx=0;focus();
-}
-
-// ══════ MA LISTE (Google TV: Bibliothèque) ════════════════════════════════
-function renderMyList(){
-  const c=$('mylist-content');c.innerHTML='';
-  const rows=[];
-  const hist=inProgressItems();
-  if(hist.length)rows.push({title:'Reprendre la lecture',items:hist});
-  const favs=getFavs().map(resolveItem).filter(i=>i&&isClean(i)).slice(0,40);
-  if(favs.length)rows.push({title:'Ma liste',items:favs});
-  if(!rows.length){
-    c.innerHTML='<div style="padding:60px var(--safe);font-size:18px;color:var(--dim)">Rien ici pour l instant — ajoutez des films a votre liste avec ♡</div>';
-    return;
-  }
-  // Utiliser les rows globales S.rows patchees avec mylist rows
-  S.rows=rows;
-  rows.forEach((row,ri)=>{
-    const rowEl=document.createElement('div');
-    rowEl.className='row';rowEl.dataset.ri=ri;
-    rowEl.innerHTML=`<div class="row-title"><span class="row-title-accent"></span>${esc(row.title)}</div>`;
-    const items=document.createElement('div');
-    items.className='row-items';items.id='ri'+ri;
-    const fmt=rowFormat(row);
-    row.items.forEach((item,ci)=>items.appendChild(mkCard(item,ri,ci,item.isLive,fmt)));
-    rowEl.appendChild(items);c.appendChild(rowEl);
-  });
-}
-
 // ══════ SETTINGS ════════════════════════════════════════════════════════
 // Régions françaises (identique à la page Compte Xstream — parité)
 const _STATIC_REGIONS=[
@@ -2842,8 +2848,9 @@ function renderSettings(){
   const planLabel=plan==='admin'?'Administrateur':plan==='unlimited'?'Illimité':(plan==='active'||plan==='standard')?'Standard':'—';
   const items=[
     {label:'👤 Compte & abonnement',desc:'Plan : '+planLabel+' — voir les détails',action:'account'},
-    {label:'Interface : Cosmos TV',desc:'Basculer vers l\'interface PIPSILY Xstream',action:'iface'},
+    {label:'Interface : '+THEME_LABEL,desc:'Choisir une autre apparence (Xstream, Cosmos TV, Nova, Bobine, Vertige)',action:'iface'},
     {label:'📡 Ma région (TV Live)',desc:'Actuelle : '+(region||'Toutes les régions'),action:'region'},
+    {label:'🌍 Pays des chaînes (TV Live)',desc:'Actuel : '+_cosCountryLabel(),action:'country'},
     // PIPSILY se declare ecran d'accueil : sur un appareil ou elle est le
     // lanceur (Freebox Player POP par exemple), il n'existe AUCUN autre moyen
     // d'atteindre les reglages Android. On ne peut meme plus se connecter au
@@ -2876,7 +2883,7 @@ function renderSettings(){
     {label:'Vérifier mise à jour',desc:'Télécharger et installer la dernière version',action:'update'},
     {label:'Rafraîchir le contenu',desc:'Cache actuel : '+cacheAge,action:'refresh'},
     {label:'TMDB API Key',desc:'Clé actuelle : '+tmdbKey,action:'tmdb'},
-    {label:'Version APK',desc:'v'+v+' — Google TV Perso',action:'version'},
+    {label:'Version APK',desc:'v'+v+' — PIPSILY Cosmos',action:'version'},
     {label:'Recharger l\'application',desc:'Rafraîchir l\'interface',action:'reload'},
     {label:'🚪 Se déconnecter',desc:'Changer de compte',action:'logout'}
   );
@@ -2901,7 +2908,7 @@ function activateSetting(idx){
     catch(e){ cosToast('VPN indisponible','Mettez a jour votre application'); }
     return;
   }
-  if(action==='iface'){try{localStorage.setItem('pf_theme','xstream');}catch(e){} location.replace('./index.html');return;}
+  if(action==='iface'){openIfacePicker();return;}
   else if(action==='reload'){
     // Bug : reloadApp() n'existe pas dans le bridge → le bouton ne faisait RIEN,
     // d'où l'impossibilité de charger le nouveau code depuis l'app. clearCache()
@@ -2922,6 +2929,7 @@ function activateSetting(idx){
   }
   else if(action==='account'){openAccountInfo();}
   else if(action==='region'){openRegionPicker();}
+  else if(action==='country'){openCountryPicker();}
   else if(action==='parental'){openParental();}
   else if(action==='admin'){location.href='./admin.html';}
   else if(action==='logout'){openLogoutConfirm();}
@@ -2951,7 +2959,60 @@ function openPicker(title,sub,items,idx,onPick){
   if(S.zone!=='cos-picker')S.pickerRet=S.zone;
   S.zone='cos-picker';focus();
 }
-function closePicker(){$('cos-picker').hidden=true;S.zone='settings';renderSettings();focus();}
+function closePicker(){
+  $('cos-picker').hidden=true;
+  if(S.sec==='settings'){S.zone='settings';renderSettings();}else S.zone=S.pickerRet||'hero';   // ouvert hors réglages (TV Direct)
+  focus();
+}
+
+// ── Interface (thème) ───────────────────────────────────────────────────
+// Trois apparences, même compte, mêmes favoris : Xstream (PC / mobile),
+// Cosmos TV (style Google TV) et Nova (visuel moderne). nova.html est généré
+// depuis ce fichier par scripts/build-nova.js, qui remplace THEME_CUR / THEME_LABEL.
+const THEME_CUR='cosmos', THEME_LABEL='Cosmos TV';
+const THEME_FILES={xstream:'./index.html',cosmos:'./cosmos.html',nova:'./nova.html',bobine:'./bobine.html',vertige:'./vertige.html'};
+function openIfacePicker(){
+  const items=[
+    {label:'PIPSILY Xstream — PC et mobile',value:'xstream'},
+    {label:'Cosmos TV — style Google TV',value:'cosmos'},
+    {label:'Nova — visuel moderne',value:'nova'},
+    {label:'Bobine — la table de montage',value:'bobine'},
+    {label:'Vertige — carrousel 3D, écran vivant',value:'vertige'},
+  ];
+  items.forEach(it=>{it.active=(it.value===THEME_CUR);});
+  openPicker('Interface','L\'apparence change ; le compte, les favoris et la progression restent.',items,Math.max(0,items.findIndex(i=>i.active)),it=>{
+    if(it.value===THEME_CUR){closePicker();return;}
+    try{localStorage.setItem('pf_theme',it.value);}catch(e){}
+    location.replace(THEME_FILES[it.value]||'./index.html');
+  });
+}
+
+// ── Pays des chaînes TV (xtream.js) ─────────────────────────────────────
+// Filtre AVANT le regroupement : une chaîne peut exister en plusieurs pays.
+// « Tous les pays » : rayons France d'abord, puis UN rayon par pays étranger.
+function _cosCountryFilter(list){
+  if(!window.PF_XT)return list;
+  const code=i=>i.country||'', sel=PF_XT.getCountry(PF_XT.countries(list,code));
+  const out=PF_XT.filterLive(list,code,sel);
+  out.forEach(i=>{i._cshelf=(!sel&&i.country&&i.country!=='FR')?PF_XT.name(i.country):'';});
+  if(sel)return out;
+  const k=i=>i.country==='FR'?'':(i.country||'~');
+  return out.map((x,n)=>[x,n]).sort((a,b)=>k(a[0]).localeCompare(k(b[0]))||a[1]-b[1]).map(p=>p[0]);
+}
+function _cosCountryList(){return window.PF_XT&&S._liveRaw?PF_XT.countries(S._liveRaw,i=>i.country||''):[];}
+function _cosCountryLabel(){const c=window.PF_XT?PF_XT.getCountry(_cosCountryList()):'';return c?PF_XT.label(c):'Tous les pays';}
+function openCountryPicker(){
+  if(!window.PF_XT)return;
+  const list=_cosCountryList(), cur=PF_XT.getCountry(list);
+  const items=[{label:'🌍 Tous les pays',value:''}].concat(list.map(c=>({label:PF_XT.label(c),value:c})));
+  items.forEach(it=>{it.active=(it.value===cur);});
+  openPicker('🌍 Pays des chaînes TV','Ne montre que les chaînes du pays choisi.',items,Math.max(0,items.findIndex(i=>i.value===cur)),it=>{
+    PF_XT.setCountry(it.value);
+    if(S._liveRaw)S.liveItems=_cosRegionFilter(groupLiveItems(_cosCountryFilter(S._liveRaw)));
+    closePicker();
+    if(S.sec==='live')renderTabLive();
+  });
+}
 
 // ── Région ──────────────────────────────────────────────────────────────
 function openRegionPicker(){
@@ -3108,6 +3169,8 @@ function focus(){
   ['nav-vpn','nav-settings','nav-search-outer'].forEach(id=>{const el=$(id);if(el)el.classList.remove('foc');});
 
   const z=S.zone;
+  // Hero replie des la 2e rangee : plus de cartes visibles pendant le parcours
+  const hv=$('home-view');if(hv){hv.classList.toggle('browse',z==='row'&&S.rowIdx>0);hv.classList.toggle('inrow',z==='row');}
   // Persister la position (onglet + carte) pour la restaurer si le WebView est
   // rechargé au retour du lecteur (sinon Cosmos repart à l'accueil = "relance").
   if(z==='row'||z==='grid'){
@@ -3134,16 +3197,23 @@ function focus(){
     scrollToRow();
     const row=S.rows[S.rowIdx];if(!row)return;
     const items=$('ri'+S.rowIdx)?.querySelectorAll('.card');
+    // Repères pour les thèmes (sans effet sur Cosmos) : rangée courante, et
+    // distance de chaque carte à la carte focalisée (--d signée, --a absolue).
+    qAll('#content .row.cur').forEach(r=>r.classList.remove('cur'));
+    const _cr=$('content')?.querySelector(`.row[data-ri="${S.rowIdx}"]`);if(_cr)_cr.classList.add('cur');
+    if(items)items.forEach((c,i)=>{const d=Math.max(-7,Math.min(7,i-S.cardIdx));c.style.setProperty('--d',d);c.style.setProperty('--a',Math.abs(d));});
+    liveHeroFocus(row.items[S.cardIdx]);
     if(items&&items[S.cardIdx]){
       items[S.cardIdx].classList.add('foc');
       // Centrage horizontal DANS la rangée uniquement (jamais via scrollIntoView
       // inline:center qui décale tout l'écran quand on atteint le bord/Voir tout).
       const cont=$('ri'+S.rowIdx), card=items[S.cardIdx];
       if(cont&&card){
-        const cr=cont.getBoundingClientRect(), kr=card.getBoundingClientRect();
-        const delta=(kr.left+kr.width/2)-(cr.left+cr.width/2);
+        // Position calculée sur la mise en page (offsetLeft), pas sur le rendu :
+        // insensible à l'échelle de #app et aux transformations des thèmes.
+        const off=(card.offsetParent===cont)?card.offsetLeft:card.offsetLeft-cont.offsetLeft;
         const maxL=cont.scrollWidth-cont.clientWidth;
-        cont.scrollTo({left:Math.max(0,Math.min(maxL,cont.scrollLeft+delta)),behavior:'smooth'});
+        cont.scrollTo({left:Math.max(0,Math.min(maxL,off+card.offsetWidth/2-cont.clientWidth/2)),behavior:'smooth'});
       }
       // Sécurité : annuler tout décalage horizontal du body/page
       if(window.scrollX!==0) window.scrollTo(0,window.scrollY);
@@ -3183,7 +3253,9 @@ function focus(){
   }
   else if(z==='settings'){
     const items=qAll('.set-item');
-    if(items[S.setIdx])items[S.setIdx].classList.add('foc');
+    // scrollIntoView manquait : la liste depasse l'ecran, les derniers reglages
+    // recevaient le focus hors champ (« je ne vois pas le bas de la page »).
+    if(items[S.setIdx]){items[S.setIdx].classList.add('foc');items[S.setIdx].scrollIntoView({block:'nearest',behavior:'smooth'});}
   }
   else if(z==='search'){
     const cards=qAll('#search-results .card');
@@ -3320,24 +3392,21 @@ function onKey(type){
       if(s==='vpn'){ouvrirVpn();return;}
       if(s==='search'){gotoSection('search');return;}
       if(s==='settings'){gotoSection('settings');return;}
-      if(s==='home'){
-        // Bug : on ne re-rendait PAS l'accueil → depuis Films/Séries/TV, le
-        // bouton Accueil laissait le contenu de l'autre onglet. Re-render si
-        // on vient d'ailleurs, puis focus sur le hero.
-        if(S.sec!=='home')gotoSection('home');
-        S.zone='hero';S.hBtn=0;focus();
-      }
-      else{gotoSection(s);}
+      // Onglet deja affiche : on descend dans son contenu SANS le re-rendre
+      // (sinon chaque appui Bas depuis la barre tirait un nouveau hero au hasard
+      // et remettait les rangees au debut). Autre onglet : on le rend.
+      if(s===S.sec){S.zone='hero';S.hBtn=0;focus();}
+      else gotoSection(s);
     }
-    else if(type==='B'){S.zone='hero';focus();}
+    else if(type==='B'){if(S.sec==='search'||S.sec==='settings'||S.sec==='grid')gotoSection('home');else{S.zone='hero';focus();}}
     return;
   }
 
   if(z==='hero'){
-    if(type==='U'){S.zone='nav';focus();}
+    if(type==='U'){const ni=NAV_SECS.indexOf(S.sec);if(ni>0)S.navIdx=ni;S.zone='nav';focus();}   // atterrir sur l'onglet courant
     else if(type==='D'){if(S.rows.length){S.zone='row';S.rowIdx=0;S.cardIdx=0;focus();}}
     else if(type==='L'){S.hBtn=Math.max(0,S.hBtn-1);focus();}
-    else if(type==='R'){S.hBtn=Math.min(2,S.hBtn+1);focus();}
+    else if(type==='R'){S.hBtn=Math.min(qAll('#hero-acts .btn-hero:not([hidden])').length-1,S.hBtn+1);focus();}
     else if(type==='E'){
       if(S.hBtn===0&&S.heroItem){
         const it=S.heroItem;
@@ -3346,11 +3415,13 @@ function onKey(type){
         else playMovie(it);
       }
       else if(S.hBtn===1&&S.heroItem){openPanel(S.heroItem);}
+      else if(S.hBtn===3){openCountryPicker();}
       else if(S.hBtn===2&&S.heroItem){
         toggleFav(S.heroItem);
         document.querySelector('#hero-acts .btn-fav').textContent=isFav(S.heroItem)?'♥ Ma liste':'♡ Ma liste';
       }
     }
+    else if(type==='B'){if(S.sec!=='home')gotoSection('home');}   // Retour depuis un onglet → Accueil
     return;
   }
 
@@ -3562,6 +3633,47 @@ document.addEventListener('keydown',e=>{
 document.querySelectorAll('#nav-items .ni').forEach((el,i)=>{
   el.addEventListener('click',()=>{gotoSection(el.dataset.s);});
 });
+// ══════ TACTILE (iPad, téléphone, souris) ══════════════════════════════════
+// Cosmos est piloté à la télécommande : cartes, boutons et listes n'avaient
+// aucun gestionnaire de clic, un toucher ne faisait rien. Un toucher place le
+// focus sur l'élément (zone + index) puis rejoue « OK » : même chemin que la
+// télécommande, aucun comportement en double. Le défilement au doigt reste natif.
+// Écouteur sur #app et NON sur document : iOS ne synthétise le clic d'un toucher
+// que si un ancêtre de l'élément écoute « click » — document ne compte pas.
+const TAP_ZONES=[ // [élément touché, zone, index dans S, liste de référence]
+  ['#grid-wrap .card','grid','gridIdx','#grid-wrap .card'],
+  ['#search-results .card','search','gridIdx','#search-results .card'],
+  ['#content .card','row'],
+  ['#hero-acts .btn-hero','hero','hBtn','#hero-acts .btn-hero'],
+  ['.panel-act-btn','panel-acts','panelActIdx','.panel-act-btn:not([hidden])'],
+  ['.panel-tab','panel-tabs','panelTabIdx','.panel-tab'],
+  ['.pep','panel-eps','panelEpIdx','.pep'],
+  ['.resume-btn','resume','resumeBtn','.resume-btn'],
+  ['.set-item','settings','setIdx','.set-item'],
+  ['.kbk','search-kb','kbIdx','.kbk'],
+  ['.qp-item','qual-picker','qualIdx','.qp-item'],
+  ['#cp-list .cp-item','cos-picker','pickerIdx','#cp-list .cp-item'],
+];
+$('app').addEventListener('click',e=>{
+  // detail 0 = clic synthétisé par OK/Entrée : déjà traité par onKey, pas de doublon
+  if(_toastZone||!e.detail||!e.target.closest)return;
+  // Retour au doigt (pas de touche Retour sur iPad) : ✕ de la fiche, bouton ‹
+  if(e.target.closest('.panel-close-btn')){closePanel();return;}
+  if(e.target.closest('#tap-back')){if(String(S.zone).indexOf('panel-')===0)closePanel();else onKey('B');return;}
+  for(const [sel,zone,key,list] of TAP_ZONES){
+    const el=e.target.closest(sel);if(!el)continue;
+    if(zone==='row'){S.rowIdx=+el.dataset.ri;S.cardIdx=+el.dataset.ci;}
+    else{const i=qAll(list).indexOf(el);if(i<0)return;S[key]=i;}
+    S.zone=zone;focus();onKey('E');return;
+  }
+  const pill=e.target.closest('#filter-bar .fpill');
+  if(pill){ // index d'élément → index de donnée (les séparateurs n'ont pas d'élément)
+    let n=qAll('#filter-bar .fpill').indexOf(pill);
+    const i=(S.filterPills||[]).findIndex(p=>!p.sep&&n--===0);
+    if(i>=0){S.zone='filter';S.filterIdx=i;onKey('E');}
+  }
+});
+
 // Bouton VPN de la barre : ouvre l'ecran natif (choix du serveur, activation,
 // et regeneration du tunnel quand il se fait brider).
 function ouvrirVpn(){

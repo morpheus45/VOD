@@ -266,6 +266,12 @@ function hasEpisodeChanges(local, remote){
   return false;
 }
 
+// Films et séries : on ne garde que le français (et le multi-langues), comme
+// avant le 03/12. Le nouveau fournisseur expose toutes les langues (162 000
+// films) : 95 Mo de catalogue à charger à chaque démarrage, d'où la lenteur.
+const KEEP_CAT = /^(FR|MULTI|CA - QU)|QU[EÉ]BEC|ADULT|XXX/i;
+const keepCat = (catMap, x) => KEEP_CAT.test(cleanTitle(catMap[String(x.category_id)] || x.category_name));
+
 // ─── Refresh séries (intelligent) ─────────────────────────────────────────────
 async function refreshSeries(creds){
   console.log("\n1/4  Séries...");
@@ -285,7 +291,7 @@ async function refreshSeries(creds){
 
   const existing = loadExistingSeries();
 
-  const items = seriesList.map(s => {
+  const items = seriesList.filter(s => keepCat(catMap, s)).map(s => {
     const catName = catMap[String(s.category_id)] || s.category_name || "";
     return {
       id            : s.series_id || s.id,
@@ -364,7 +370,7 @@ async function refreshVod(creds){
   const catMap = {};
   if(Array.isArray(cats)) cats.forEach(c => { catMap[String(c.category_id)] = c.category_name || ""; });
 
-  const items = vodList.map(v => {
+  const items = vodList.filter(v => keepCat(catMap, v)).map(v => {
     const catName = catMap[String(v.category_id)] || v.category_name || "";
     return {
       id            : v.stream_id || v.id,
@@ -419,7 +425,8 @@ async function refreshLive(creds){
     return s.replace(/\s+/g, " ").trim();
   }
 
-  const items = streams.map(s => ({
+  // « ##### DE - EUROSPORT ##### » : intertitres du fournisseur, pas des chaînes.
+  const items = streams.filter(s => !/^\s*#{2,}.*#{2,}\s*$/.test(s.name || "")).map(s => ({
     id           : s.stream_id,
     stream_id    : s.stream_id,
     title        : cleanLiveTitle(s.name || ""),
@@ -631,12 +638,28 @@ function generateLiveM3u(creds) {
 }
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
+// Identifiants saisis dans l'admin (Supabase app_config) : prioritaires sur les secrets.
+async function loadAdminCreds(){
+  const SB = "https://gwmuazostbbgroplnlql.supabase.co", AK = "sb_publishable_cNZ37Mjd57b_9nlyCvtkkA_wSIszOMR";
+  try{
+    const r = await fetch(`${SB}/rest/v1/app_config?key=eq.xtream&select=value`, { headers:{ apikey:AK, Authorization:`Bearer ${AK}` } });
+    const v = r.ok ? ((await r.json())[0] || {}).value : null;
+    if(!v || !v.url || !v.user || !v.pass) return;
+    let b = String(v.url).trim().replace(/\/+$/, "");
+    if(!/^https?:\/\//i.test(b)) b = "http://" + b;
+    if(v.port) b = b.replace(/:\d+$/, "") + ":" + String(v.port).trim();
+    Object.assign(process.env, { XTREAM_BASE:b, XTREAM_USER:v.user, XTREAM_PASS:v.pass });
+    console.log("🔑  Identifiants Xtream de l'admin utilisés");
+  }catch(e){ console.warn("   ⚠  Config admin illisible — secrets GitHub utilisés"); }
+}
+
 async function main(){
   console.log("╔══════════════════════════════════════╗");
   console.log("║  PIPSILY — Refresh données IPTV    ║");
   console.log("║  v1.1  (fix intelligent)           ║");
   console.log("╚══════════════════════════════════════╝");
 
+  await loadAdminCreds();
   const creds = getCredentials();
   console.log(`\n📡  API : ${creds.base}  (user: ${creds.username})`);
 
