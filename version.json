@@ -6,7 +6,7 @@
   "tizen_version": 1,
   "tizen_url": "https://github.com/morpheus45/VOD/releases/download/tv-v1/PIPSILY-TV-signed.wgt",
   "tizen_changes": "Version initiale Samsung TV — Films, Séries, TV en direct",
-  "car_version": 1075,
-  "car_url": "https://github.com/morpheus45/VOD/releases/download/car-v1075/PIPSILY-CAR.apk",
+  "car_version": 1076,
+  "car_url": "https://github.com/morpheus45/VOD/releases/download/car-v1076/PIPSILY-CAR.apk",
   "car_changes": "Sur téléphone aussi, si le réseau n'est pas prêt au lancement, PIPSILY réessaie tout seul au lieu de rester sur « Connexion impossible ». Comprend aussi la v75 : démarrage plus rapide et chaînes TV qui ne se figent plus."
 }
