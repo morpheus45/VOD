@@ -266,10 +266,10 @@ function hasEpisodeChanges(local, remote){
   return false;
 }
 
-// Films et séries : on ne garde que le français (et le multi-langues), comme
+// Films et séries : on ne garde que le français, comme
 // avant le 03/12. Le nouveau fournisseur expose toutes les langues (162 000
 // films) : 95 Mo de catalogue à charger à chaque démarrage, d'où la lenteur.
-const KEEP_CAT = /^(FR|MULTI|CA - QU)|QU[EÉ]BEC|ADULT|XXX/i;
+const KEEP_CAT = /^(FR\b|CA - QU)|QU[EÉ]BEC|ADULT|XXX/i;
 const keepCat = (catMap, x) => KEEP_CAT.test(cleanTitle(catMap[String(x.category_id)] || x.category_name));
 
 // ─── Refresh séries (intelligent) ─────────────────────────────────────────────
