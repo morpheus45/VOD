@@ -1,6 +1,6 @@
 {
-  "apk_version": 75,
-  "apk_url": "https://github.com/morpheus45/VOD/releases/download/v75/PIPSILY.apk",
+  "apk_version": 76,
+  "apk_url": "https://github.com/morpheus45/VOD/releases/download/v76/PIPSILY.apk",
   "changes": "Sur téléphone aussi, si le réseau n'est pas prêt au lancement, PIPSILY réessaie tout seul au lieu de rester sur « Connexion impossible ». Comprend aussi la v75 : démarrage plus rapide et chaînes TV qui ne se figent plus.",
   "vpn_enabled": true,
   "tizen_version": 1,
