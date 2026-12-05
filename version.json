@@ -1,7 +1,7 @@
 {
   "apk_version": 75,
   "apk_url": "https://github.com/morpheus45/VOD/releases/download/v75/PIPSILY.apk",
-  "changes": "Démarrage plus rapide : le catalogue ne garde que les films et séries en français (il avait été multiplié par huit). Les chaînes TV ne restent plus figées quand le direct prend du retard. Et au démarrage de la box, si le réseau n'est pas encore prêt, PIPSILY réessaie tout seul au lieu de rester sur « Connexion impossible ».",
+  "changes": "Sur téléphone aussi, si le réseau n'est pas prêt au lancement, PIPSILY réessaie tout seul au lieu de rester sur « Connexion impossible ». Comprend aussi la v75 : démarrage plus rapide et chaînes TV qui ne se figent plus.",
   "vpn_enabled": true,
   "tizen_version": 1,
   "tizen_url": "https://github.com/morpheus45/VOD/releases/download/tv-v1/PIPSILY-TV-signed.wgt",
