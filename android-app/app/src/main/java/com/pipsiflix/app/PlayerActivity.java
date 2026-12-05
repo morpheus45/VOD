@@ -497,6 +497,16 @@ public class PlayerActivity extends FragmentActivity {
                     Log.e(TAG, "ExoPlayer error [" + error.errorCode + "]", error);
                     String curUrl = epUrls[currentIdx];
 
+                    // ── Direct : le lecteur a pris trop de retard sur la chaine ──
+                    // Code 1002, hors de la plage 2000-5999 de isRecoverable : la
+                    // chaine restait figee jusqu'au chien de garde (15 s et plus).
+                    // Remede documente par media3 : repartir au bord du direct.
+                    if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                        player.seekToDefaultPosition();
+                        player.prepare();
+                        return;
+                    }
+
                     // ── Reprise à la position courante après coupure réseau ──
                     // C'est le cas de loin le plus fréquent en cours de film.
                     // On rouvre le MÊME flux et on repart où on en était, avec

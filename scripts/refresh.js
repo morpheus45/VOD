@@ -266,6 +266,12 @@ function hasEpisodeChanges(local, remote){
   return false;
 }
 
+// Films et séries : on ne garde que le français (et le multi-langues), comme
+// avant le 03/12. Le nouveau fournisseur expose toutes les langues (162 000
+// films) : 95 Mo de catalogue à charger à chaque démarrage, d'où la lenteur.
+const KEEP_CAT = /^(FR|MULTI|CA - QU)|QU[EÉ]BEC|ADULT|XXX/i;
+const keepCat = (catMap, x) => KEEP_CAT.test(cleanTitle(catMap[String(x.category_id)] || x.category_name));
+
 // ─── Refresh séries (intelligent) ─────────────────────────────────────────────
 async function refreshSeries(creds){
   console.log("\n1/4  Séries...");
@@ -285,7 +291,7 @@ async function refreshSeries(creds){
 
   const existing = loadExistingSeries();
 
-  const items = seriesList.map(s => {
+  const items = seriesList.filter(s => keepCat(catMap, s)).map(s => {
     const catName = catMap[String(s.category_id)] || s.category_name || "";
     return {
       id            : s.series_id || s.id,
@@ -364,7 +370,7 @@ async function refreshVod(creds){
   const catMap = {};
   if(Array.isArray(cats)) cats.forEach(c => { catMap[String(c.category_id)] = c.category_name || ""; });
 
-  const items = vodList.map(v => {
+  const items = vodList.filter(v => keepCat(catMap, v)).map(v => {
     const catName = catMap[String(v.category_id)] || v.category_name || "";
     return {
       id            : v.stream_id || v.id,
