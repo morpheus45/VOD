@@ -2871,6 +2871,7 @@ function openCountryPicker(){
   items.forEach(it=>{it.active=(it.value===cur);});
   openPicker('🌍 Pays des chaînes TV','Ne montre que les chaînes du pays choisi.',items,Math.max(0,items.findIndex(i=>i.value===cur)),it=>{
     PF_XT.setCountry(it.value);
+    const hc=document.querySelector('#hero-acts .btn-ctry');if(hc)hc.textContent='🌍 '+_cosCountryLabel();
     if(S._liveRaw)S.liveItems=_cosRegionFilter(groupLiveItems(_cosCountryFilter(S._liveRaw)));
     closePicker();
     if(S.sec==='live')renderTabLive();
