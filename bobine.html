@@ -1397,7 +1397,10 @@ function saveCache(vod,series,live){
     // Le cache ne garde qu'une partie du catalogue : les chaînes du pays choisi
     // d'abord, sinon un démarrage depuis le cache n'afficherait pas ce pays.
     const sel=window.PF_XT?PF_XT.getCountry(PF_XT.countries(live,i=>i.country||'')):'';
-    if(sel) live=live.filter(i=>i.country===sel).concat(live.filter(i=>i.country!==sel));
+    // « Tous les pays » : la France d'abord, sinon le cache ne gardait que les
+    // premières chaînes du fournisseur (souvent 3 chaînes françaises seulement).
+    const first=sel||'FR';
+    live=live.filter(i=>i.country===first).concat(live.filter(i=>i.country!==first));
     // Ne stocker que les champs essentiels pour limiter la taille
     const trim=arr=>arr.map(i=>({
       title:i.title,image:i.image,category:i.category,
@@ -2548,10 +2551,12 @@ function buildLiveRows(liveItems){
     const pb=CATPRIO[b[0]]!==undefined?CATPRIO[b[0]]:80;
     return pa!==pb ? pa-pb : b[1].length-a[1].length;
   }).map(function(e){
-    const cat=e[0], list=liveSortLocalFirst(e[1],globalCount), head=list.slice(0,max);
+    const cat=e[0], list=liveSortLocalFirst(e[1],globalCount);
+    // Rayons français (France, Sport, Cinéma…) : toujours la longueur pleine.
+    const lim=CATPRIO[cat]!==undefined ? LIVE_SHELF_MAX : max, head=list.slice(0,lim);
     return {
       title:cat, isLive:true,
-      items:list.length>max
+      items:list.length>lim
         ? head.concat([{seeAll:true,gridType:'live',gridCat:cat,catLabel:cat,title:'Voir tout',count:list.length}])
         : head
     };
