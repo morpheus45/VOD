@@ -169,6 +169,10 @@ const esc = (s) => String(s != null ? s : "").replace(
   (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
 );
 function displayCat(name) {
+  if (S.type === "live" && S.country && window.PF_XT) {
+    const rest = PF_XT.catRest(name);
+    if (rest) return rest;
+  }
   return String(name || "").replace(/^EU\s*\|\s*/i, "").trim();
 }
 const PipPlayer = {
@@ -2202,6 +2206,10 @@ function _baseLiveName(title) {
   return title.replace(_DECO_RE, " ").replace(_QUAL_RE, "").replace(/^[\s\-–—|:]+/, "").replace(/\s+/g, " ").trim();
 }
 const _NON_GEO = /* @__PURE__ */ new Set([
+  "business",
+  "france",
+  "d'azur",
+  "noa",
   "séries",
   "series",
   "films",
@@ -2438,6 +2446,10 @@ const _GEO_NAMES = /* @__PURE__ */ new Set([
   "alsace"
 ]);
 function _buildLiveRegionIdx(items) {
+  if (window.PF_XT) {
+    const fr = items.filter((i) => _xCode(i) === "FR");
+    if (fr.length) items = fr;
+  }
   const baseSuffixes = /* @__PURE__ */ new Map();
   const suffixBases = /* @__PURE__ */ new Map();
   items.forEach((item) => {
@@ -2449,7 +2461,7 @@ function _buildLiveRegionIdx(items) {
       const base = words.slice(0, -n).join(" ").toLowerCase();
       if (!suf || !base || _NON_GEO.has(suf) || suf.length < 2 || base.length < 2) continue;
       if (/\d|[²³¹$&@!%#^*]/.test(suf)) continue;
-      if (/^[-–—]/.test(suf) || /[()[\]]/.test(suf)) continue;
+      if (/^[-–—]/.test(suf) || /[()[\]:|]/.test(suf)) continue;
       if (!baseSuffixes.has(base)) baseSuffixes.set(base, /* @__PURE__ */ new Set());
       baseSuffixes.get(base).add(suf);
       if (!suffixBases.has(suf)) suffixBases.set(suf, /* @__PURE__ */ new Set());
@@ -2457,11 +2469,15 @@ function _buildLiveRegionIdx(items) {
     }
   });
   const regionSet = /* @__PURE__ */ new Set();
+  const _regBase = (b) => /^(france ?3|f3|bfm|ici)(\s|$)/.test(b);
+  const _okSuf = (suf, bases) => _GEO_NAMES.has(suf) || [...bases].some(_regBase);
   suffixBases.forEach((bases, suf) => {
-    if (bases.size >= 2) regionSet.add(suf);
+    if (bases.size >= 2 && _okSuf(suf, bases)) regionSet.add(suf);
   });
   baseSuffixes.forEach((suffixes, _base) => {
-    if (suffixes.size >= 2) suffixes.forEach((suf) => regionSet.add(suf));
+    if (suffixes.size >= 2) suffixes.forEach((suf) => {
+      if (_okSuf(suf, [_base])) regionSet.add(suf);
+    });
   });
   const displayNames = /* @__PURE__ */ new Map();
   items.forEach((item) => {
