@@ -151,6 +151,7 @@ const box = {
   S: { appItems: [], heroPool: [], liveItems: [], rows: [],
        allVod: films, allSeries: series, allItems: films.concat(series) },
   storeGet: () => true,
+  memo: (k, d, fn) => fn(),
   poursuivreItems: () => [],
   setHero: () => {},
   focus: () => {},
