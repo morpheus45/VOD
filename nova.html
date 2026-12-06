@@ -1228,7 +1228,10 @@ function saveCache(vod,series,live){
   try{
     // Le cache ne garde qu'une partie du catalogue : les chaînes du pays choisi
     // d'abord, sinon un démarrage depuis le cache n'afficherait pas ce pays.
-    const sel=window.PF_XT?PF_XT.getCountry(PF_XT.countries(live,i=>i.country||'')):'';
+    // Liste COMPLÈTE des pays gardée à part : le cache ne contient qu'une partie
+    // des chaînes, et le sélecteur n'aurait sinon montré que quelques pays.
+    const ctry=window.PF_XT?PF_XT.countries(live,i=>i.country||''):[];
+    const sel=window.PF_XT?PF_XT.getCountry(ctry):'';
     // « Tous les pays » : la France d'abord, sinon le cache ne gardait que les
     // premières chaînes du fournisseur (souvent 3 chaînes françaises seulement).
     const first=sel||'FR';
@@ -1247,7 +1250,7 @@ function saveCache(vod,series,live){
     for(let essai=0; essai<3; essai++){
       const payload=JSON.stringify({
         vod:trim(vod.slice(0,n)),series:trim(series.slice(0,n)),
-        live:trim(live.slice(0,n)),ts:Date.now(),partiel:true
+        live:trim(live.slice(0,n)),ctry,ts:Date.now(),partiel:true
       });
       if(payload.length<=CACHE_MAX_BYTES){
         localStorage.setItem(CACHE_KEY,payload);
@@ -1302,6 +1305,7 @@ async function loadContent(){
     // 1) Essayer le cache d abord (instantane)
     const cache=getCached();
     if(cache){
+      S._ctryCache=cache.ctry||null;
       buildContent(cache.vod,cache.series,cache.live);
       $('loading').hidden=true;
       // MAJ silencieuse du contenu en arriere-plan
@@ -2788,7 +2792,7 @@ function _cosCountryFilter(list){
   const k=i=>i.country==='FR'?'':(i.country||'~');
   return out.map((x,n)=>[x,n]).sort((a,b)=>k(a[0]).localeCompare(k(b[0]))||a[1]-b[1]).map(p=>p[0]);
 }
-function _cosCountryList(){return window.PF_XT&&S._liveRaw?PF_XT.countries(S._liveRaw,i=>i.country||''):[];}
+function _cosCountryList(){const l=window.PF_XT&&S._liveRaw?PF_XT.countries(S._liveRaw,i=>i.country||''):[];return S._ctryCache&&S._ctryCache.length>l.length?S._ctryCache:l;}
 function _cosCountryLabel(){const c=window.PF_XT?PF_XT.getCountry(_cosCountryList()):'';return c?PF_XT.label(c):'Tous les pays';}
 function openCountryPicker(){
   if(!window.PF_XT)return;
