@@ -51,7 +51,7 @@ jobs:
             COUNT=$(git diff --staged --name-only | wc -l)
             git commit -m "data: auto-refresh IPTV catalog ($(date '+%Y-%m-%d')) [$COUNT fichiers]"
             # Un autre robot (build legacy) peut avoir poussé entre-temps.
-            git pull --rebase origin main
+            git pull --rebase --autostash origin main
             git push
             echo "✅ Données mises à jour et poussées sur GitHub"
           fi
