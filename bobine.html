@@ -2091,6 +2091,7 @@ function openPanel(item){
 }
 function closePanel(){
   $('panel').hidden=true;
+  if(S._favChg&&S.sec==='home'){S._favChg=false;renderTabHome();return;}  // favori ajouté/retiré → rafraîchir l'accueil
   // Restaure la zone d'origine (hero/grid/row/search). Repli : 'grid' si on est
   // sur la vue grille, sinon 'row'.
   const ret=S.panelRet;
@@ -2825,8 +2826,10 @@ function renderTabHome(){
   // Étagère d'applications EN PREMIER (au-dessus de Poursuivre)
   if(S.appItems.length&&storeGet('pf_show_apps',true))rows.push({title:'Applications',items:S.appItems,isApps:true});
   // Poursuivre = en cours + favoris, TOUS types confondus
-  const poursuivre=poursuivreItems(null);
-  if(poursuivre.length)rows.push({title:'Poursuivre',items:poursuivre});
+  const enCours=inProgressItems();
+  if(enCours.length)rows.push({title:'Poursuivre',items:enCours});
+  const favs=getFavs().map(resolveItem).filter(i=>i&&isClean(i)).slice(0,40);
+  if(favs.length)rows.push({title:'♥ Mes favoris',items:favs});
   // Les rangees Nouveautes recoivent une carte « Voir tout » : c'est le point
   // d'entree vers la grille complete (tous rayons confondus), donc vers les
   // titres qui n'ont pas d'etagere dediee sur cet ecran.
@@ -3661,7 +3664,7 @@ function onKey(type){
         $('panel').hidden=true;
         if(wasHome)renderTabHome(); else closePanel();
       }else{
-        const nowFav=toggleFav(S.panelItem);
+        const nowFav=toggleFav(S.panelItem);S._favChg=true;
         $('panel-btn-fav').textContent=nowFav?'♥ Favoris':'♡ Favoris';
         $('panel-btn-fav').classList.toggle('is-fav',nowFav);
         // un favori rend l'item "suivi" → garder le bouton Retrait cohérent
