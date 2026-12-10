@@ -812,7 +812,7 @@ const S = {
   panelEps:[], panelActIdx:0, panelTabIdx:0, panelEpIdx:0,
   epCache:{},
   resumeEpIdx:null, resumeStartMs:0, resumeBtn:0,
-  lastProgKey:null, lastProgItem:null,
+  lastProgKey:null, lastProgUrl:null, lastProgItem:null,
   searchIdx:0, setIdx:0, kbIdx:0, searchQuery:'',
   qualItem:null, qualIdx:0,
 };
@@ -929,7 +929,7 @@ function inProgressItems(){
   // Films (clé = stream_id)
   Object.keys(prog).forEach(k=>{
     if(/\|\|S\d+E\d+$/.test(k))return; // clés d'épisodes traitées plus bas
-    const p=prog[k]||{}; const pct=p.pct!=null?p.pct:(p.d>0?p.t/p.d*100:0);
+    const p=prog[k]||{}; const pct=pctOf(p);
     const it=byId[k];
     if(it&&pct>2&&pct<95&&!it.isLive&&isClean(it)){out.push({it,ts:p.ts||0});seen['v'+k]=1;}
   });
@@ -2141,6 +2141,7 @@ function playItem(item,startMs){
   stopPreview();
   const url=(item.url||'').replace(/^https?:\/\//i,'http://');
   if(!url)return;
+  S.lastProgUrl=item.isLive?null:url;   // la clé de progression ne vaut que pour CE flux
   const title=item.title||'';
   const sub=item.subtitle||'';
   const epsJson=item.epsJson||'[]';            // playlist épisodes (next + auto-advance)
@@ -2162,7 +2163,7 @@ function playItem(item,startMs){
 window.onAndroidPlayerClosed=function(url,posMs,durMs){
   // Après un auto-advance, l'URL renvoyée est l'épisode réellement en cours →
   // on retrouve sa vraie clé via _epUrlMap (sinon repli sur lastProgKey).
-  const key=(window._epUrlMap&&window._epUrlMap[url])||S.lastProgKey;
+  const key=(window._epUrlMap&&window._epUrlMap[url])||(url===S.lastProgUrl?S.lastProgKey:null);
   if(key&&durMs>5000){
     const pct=Math.round((posMs/durMs)*100);
     // t/d en SECONDES, comme Xstream (app.js) : les deux interfaces d'un meme
@@ -2178,8 +2179,9 @@ window.onAndroidPlayerClosed=function(url,posMs,durMs){
       if(pb)pb.querySelector('.cprog-fill').style.width=Math.min(pct,100)+'%';
     });
   }
-  if(S.lastProgItem)pushHist(S.lastProgItem);
-  S.lastProgKey=null;S.lastProgItem=null;
+  // Le lecteur rappelle toutes les 15 s : on GARDE la clé, sinon un film
+  // n'était enregistré qu'une fois (vers 30 s) et ne reprenait jamais.
+  if(S.lastProgItem){pushHist(S.lastProgItem);S.lastProgItem=null;}
 };
 
 // ══════ VOICE SEARCH ════════════════════════════════════════════════════
@@ -2866,7 +2868,7 @@ function activateSetting(idx){
     }
     try{location.reload();}catch(e){}
   }
-  else if(action==='update'){window.AndroidBridge?.checkUpdateAsync?.();}
+  else if(action==='update'){cosmosCheckUpdate(true);}
   else if(action==='refresh'){
     try{localStorage.removeItem(CACHE_KEY);}catch{}
     loadContent();gotoSection('home');
@@ -3690,7 +3692,7 @@ function cosmosUpdateChannel(){
   try{ const c=window.AndroidBridge.getUpdateChannel(); if(c) return String(c); }catch(e){}
   return 'default';
 }
-async function cosmosCheckUpdate(){
+async function cosmosCheckUpdate(manual){
   if(!window.AndroidBridge?.getApkVersion) return;
   try{
     const v=await fetch(GH+'version.json?cb='+Date.now()).then(r=>r.json());
@@ -3700,6 +3702,7 @@ async function cosmosCheckUpdate(){
     const remote=parseInt(v[vk],10);
     const local=parseInt(window.AndroidBridge.getApkVersion()||'0',10);
     if(remote>local) showUpdateToast('v'+remote, v[uk]);
+    else if(manual) window._onUpdateResult({upToDate:true,currentVersion:local});
   }catch(e){}
 }
 
