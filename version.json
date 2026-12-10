@@ -1,6 +1,6 @@
 {
-  "apk_version": 76,
-  "apk_url": "https://github.com/morpheus45/VOD/releases/download/v76/PIPSILY.apk",
+  "apk_version": 77,
+  "apk_url": "https://github.com/morpheus45/VOD/releases/download/v77/PIPSILY.apk",
   "changes": "Sur les thèmes TV, les films reprennent enfin là où vous les aviez arrêtés et apparaissent dans « Poursuivre ». Le bouton « Vérifier mise à jour » répond de nouveau. Lecteur : la touche avance ne perturbe plus une chaîne en direct, et plus de retour à l'ancien épisode après une coupure réseau.",
   "vpn_enabled": true,
   "tizen_version": 1,
