@@ -536,16 +536,16 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onShowCustomView(View view, CustomViewCallback callback) {
+                // Par-dessus la WebView, sans la remplacer : setContentView la
+                // détruisait et la sortie du plein écran rendait une page blanche.
                 customView = view;
-                webView.setVisibility(View.GONE);
-                setContentView(view);
+                addContentView(view, new android.view.ViewGroup.LayoutParams(-1, -1));
             }
 
             @Override
             public void onHideCustomView() {
-                setContentView(R.layout.activity_main);
-                webView = findViewById(R.id.webView);
-                webView.setVisibility(View.VISIBLE);
+                if (customView == null) return;
+                ((android.view.ViewGroup) customView.getParent()).removeView(customView);
                 customView = null;
             }
 

@@ -197,6 +197,12 @@ public class PlayerActivity extends FragmentActivity {
      * bord du direct pour une chaîne — y chercher une position absolue n'aurait
      * pas de sens et ferait échouer la reprise.
      */
+    /** +10 s. Durée inconnue (direct) : getDuration() est négatif, on ne saute pas. */
+    private void seekForward10() {
+        long dur = player.getDuration();
+        if (dur > 0) player.seekTo(Math.min(player.getCurrentPosition() + 10_000, dur));
+    }
+
     private void restartStream(final String url, final String raison) {
         if (player == null || reconnecting) return;
         if (netRetries >= maxRetries()) {
@@ -212,6 +218,7 @@ public class PlayerActivity extends FragmentActivity {
         final long resumeAt = live ? -1L : Math.max(0L, player.getCurrentPosition());
         final long backoffMs = Math.min(8_000L, 1000L * netRetries);   // 1 s… plafonné à 8 s
         final int attempt = netRetries, budget = maxRetries();
+        final String urlAtCall = currentUrl;
         Log.i(TAG, "Reprise " + attempt + "/" + budget + " (" + raison + ") "
                  + (live ? "au bord du direct" : "a " + resumeAt + " ms")
                  + " dans " + backoffMs + " ms");
@@ -221,7 +228,8 @@ public class PlayerActivity extends FragmentActivity {
                 Toast.LENGTH_SHORT).show();
             progHandler.postDelayed(() -> {
                 reconnecting = false;
-                if (player == null) return;
+                // Épisode changé pendant l'attente : ne pas relancer l'ancien flux.
+                if (player == null || !urlAtCall.equals(currentUrl)) return;
                 player.stop();
                 player.clearMediaItems();
                 player.setMediaSource(buildSourceFor(url));
@@ -785,7 +793,7 @@ public class PlayerActivity extends FragmentActivity {
 
             // Avance / recul 10s (←→ quand controller masqué)
             case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
-                player.seekTo(Math.min(player.getCurrentPosition() + 10_000, player.getDuration()));
+                seekForward10();
                 playerView.showController();
                 return true;
             case KeyEvent.KEYCODE_MEDIA_REWIND:
@@ -797,7 +805,7 @@ public class PlayerActivity extends FragmentActivity {
             // (si controller visible, laisser le focus naviguer les boutons)
             case KeyEvent.KEYCODE_DPAD_RIGHT:
                 if (!controllerShown) {
-                    player.seekTo(Math.min(player.getCurrentPosition() + 10_000, player.getDuration()));
+                    seekForward10();
                     return true;
                 }
                 return false;

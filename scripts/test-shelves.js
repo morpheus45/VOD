@@ -152,7 +152,7 @@ const box = {
        allVod: films, allSeries: series, allItems: films.concat(series) },
   storeGet: () => true,
   memo: (k, d, fn) => fn(),
-  poursuivreItems: () => [],
+  poursuivreItems: () => [], inProgressItems: () => [], getFavs: () => [], resolveItem: x => x,
   setHero: () => {},
   focus: () => {},
   renderRows: rows => { captured.rows = rows; },
