@@ -157,6 +157,11 @@ const esc = s  => String(s ?? "").replace(/[&<>"']/g,
 
 // Supprime le préfixe "EU | " ou "EU|" des noms de catégorie Live pour l'affichage
 function displayCat(name){
+  // Un pays est choisi : « EU | FR | SPORTS » → « SPORTS », le pays est déjà connu.
+  if(S.type === "live" && S.country && window.PF_XT){
+    const rest = PF_XT.catRest(name);
+    if(rest) return rest;
+  }
   return String(name || "").replace(/^EU\s*\|\s*/i, "").trim();
 }
 
@@ -2579,6 +2584,7 @@ function _baseLiveName(title){
 // IMPORTANT : inclure les chiffres pour éviter que "France 2", "RMC 2"… soient
 // traités comme chaînes régionales (suffixe "2" détecté dans 2+ bases → faux positif).
 const _NON_GEO = new Set([
+  "business","france","d'azur","noa",
   "séries","series","films","cinéma","cinema","sport","sports","info","kids",
   "jeunesse","comedy","action","thriller","music","news","live","direct","replay",
   "plus","one","two","max","go","box","play","vod","premium","extra","family",
@@ -2648,6 +2654,10 @@ const _GEO_NAMES = new Set([
  * Retourne { regionSet: Set<string_lc>, displayNames: Map<lc, string> }
  */
 function _buildLiveRegionIdx(items){
+  // Régions françaises seulement : sur un catalogue mondial, l'heuristique des
+  // suffixes prenait des milliers de noms d'équipes et de chaînes étrangères
+  // pour des régions (11 767 pastilles mesurées le 2026-12-03).
+  if(window.PF_XT){ const fr = items.filter(i => _xCode(i) === "FR"); if(fr.length) items = fr; }
   const baseSuffixes = new Map(); // base_lc → Set<suf_lc>
   const suffixBases  = new Map(); // suf_lc  → Set<base_lc>
 
@@ -2664,7 +2674,7 @@ function _buildLiveRegionIdx(items){
       if(/\d|[²³¹$&@!%#^*]/.test(suf)) continue;
       // Rejeter les suffixes qui commencent par un tiret ou contiennent des parenthèses
       // (ex : "- (EVENT ONLY)", "(EVENT ONLY)", "- A+", "- ACTION")
-      if(/^[-–—]/.test(suf) || /[()[\]]/.test(suf)) continue;
+      if(/^[-–—]/.test(suf) || /[()[\]:|]/.test(suf)) continue;
       if(!baseSuffixes.has(base)) baseSuffixes.set(base, new Set());
       baseSuffixes.get(base).add(suf);
       if(!suffixBases.has(suf))  suffixBases.set(suf, new Set());
@@ -2675,12 +2685,17 @@ function _buildLiveRegionIdx(items){
   const regionSet = new Set();
 
   // (A) Même suffixe dans ≥ 2 bases → région transversale (BFM Bretagne + France3 Bretagne)
-  suffixBases.forEach((bases, suf) => { if(bases.size >= 2) regionSet.add(suf); });
+  // Garde-fou : le suffixe doit être un nom géographique connu, ou suivre une
+  // chaîne à décrochages régionaux (France 3, BFM, ici). Sans lui, « 24/7 Harry
+  // Potter » + « 24/7 Batman » faisaient de Harry Potter et Batman des régions.
+  const _regBase = b => /^(france ?3|f3|bfm|ici)(\s|$)/.test(b);
+  const _okSuf = (suf, bases) => _GEO_NAMES.has(suf) || [...bases].some(_regBase);
+  suffixBases.forEach((bases, suf) => { if(bases.size >= 2 && _okSuf(suf, bases)) regionSet.add(suf); });
 
   // (B) Même base avec ≥ 2 suffixes → la chaîne a des variantes régionales
   //     (France 3 Bretagne + France 3 Normandie suffit)
   baseSuffixes.forEach((suffixes, _base) => {
-    if(suffixes.size >= 2) suffixes.forEach(suf => regionSet.add(suf));
+    if(suffixes.size >= 2) suffixes.forEach(suf => { if(_okSuf(suf, [_base])) regionSet.add(suf); });
   });
 
   // Reconstruire les noms d'affichage (casse d'origine) + stocker pour account.html

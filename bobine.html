@@ -980,7 +980,7 @@ const S = {
   panelEps:[], panelActIdx:0, panelTabIdx:0, panelEpIdx:0,
   epCache:{},
   resumeEpIdx:null, resumeStartMs:0, resumeBtn:0,
-  lastProgKey:null, lastProgItem:null,
+  lastProgKey:null, lastProgUrl:null, lastProgItem:null,
   searchIdx:0, setIdx:0, kbIdx:0, searchQuery:'',
   qualItem:null, qualIdx:0,
 };
@@ -1097,7 +1097,7 @@ function inProgressItems(){
   // Films (clé = stream_id)
   Object.keys(prog).forEach(k=>{
     if(/\|\|S\d+E\d+$/.test(k))return; // clés d'épisodes traitées plus bas
-    const p=prog[k]||{}; const pct=p.pct!=null?p.pct:(p.d>0?p.t/p.d*100:0);
+    const p=prog[k]||{}; const pct=pctOf(p);
     const it=byId[k];
     if(it&&pct>2&&pct<95&&!it.isLive&&isClean(it)){out.push({it,ts:p.ts||0});seen['v'+k]=1;}
   });
@@ -1199,8 +1199,15 @@ function prettyCat(i){
 // variante de qualité → choisir "HD" lançait le flux Réunion (autre programme).
 const LIVE_REGION=/^\s*(?:\|?\s*(?:FR|EU|METRO|METROPOLE|VIP|TNT)\b\s*[:\-|]\s*)+/i;
 const LIVE_QUAL=/[\s_\-]+(4k|uhd|fhd|hevc|h\.?265|h265|hd|sd|vip|raw|backup|fps\d+|\d+fps|\d+p)\b/gi;
+// Décorations du fournisseur : « ◉ » en fin de nom, qualités en exposant
+// (ᴴᴰ, ᴿᴬᵂ, ᵛᶦᵖ). Elles empêchaient de reconnaître la qualité (« SKY F1 UHD ◉ »
+// passait pour « Standard ») et restaient affichées dans le titre.
+function liveMarks(t){
+  return String(t||'').replace(/ᴴᴰ/g,' HD').replace(/ᴿᴬᵂ/g,' RAW').replace(/ᵛᶦᵖ/g,' VIP')
+    .replace(/[◉™⋆]/g,' ').replace(/\s+/g,' ').trim();
+}
 function liveBase(title){
-  let s=String(title||'');
+  let s=liveMarks(title);
   s=s.replace(LIVE_REGION,'');               // prefixe pays/region (REU - , CAR - , FR | ...)
   s=s.replace(/[¹²³⁰-⁹]/g,''); // exposants ¹²³
   s=s.replace(LIVE_QUAL,' ');                // qualite n'importe ou
@@ -1278,6 +1285,24 @@ function extractArr(j){
   for(const k of['items','streams','channels','movies','series','vod']){if(Array.isArray(j[k]))return j[k];}
   return[];
 }
+// Rayons films/séries : noms du fournisseur (« ACTION & WAR », « TELE REALITE »)
+// → français lisible. Un genre présent côté films ET côté séries porte le même
+// nom, pour ne former qu'un rayon à l'accueil. Idempotent (le cache local
+// conserve des catégories déjà traduites).
+const GENRE_FR={'action & war':'Action','action':'Action','drama & romance':'Drame','drame':'Drame',
+  'sci-fi & fantastique':'Science-fiction','sci-fiction':'Science-fiction',
+  'anime & manga':'Animés','anime':'Animés','famille & enfants':'Enfants & famille','enfants':'Enfants & famille',
+  'histoire & documentaires':'Documentaires','documentaire':'Documentaires',
+  'tele realite':'Téléréalité','films canal+':'Canal+','films 4k':'Films 4K','netflix':'Netflix',
+  'disney+':'Disney+','amazon prime':'Amazon Prime','paramount+':'Paramount+','hbo':'HBO','dc':'DC',
+  'marvel':'Marvel','apple tv+':'Apple TV+'};
+function genreLabel(cat){
+  const c=String(cat||''), low=c.toLowerCase();
+  if(GENRE_FR[low]) return GENRE_FR[low];
+  // « LATEST … » est renommé plus loin (shelfLabel) ; casse mixte = déjà lisible.
+  if(c!==c.toUpperCase()||/latest/i.test(c)) return c;
+  return low.charAt(0).toUpperCase()+low.slice(1);
+}
 function normalise(raw,isSerie){
   if(!raw)return null;
   const title=raw.title||raw.name||'';
@@ -1285,7 +1310,7 @@ function normalise(raw,isSerie){
   return{
     title:cleanTitle(title),
     image:raw.stream_icon||raw.image||raw.cover||raw.poster||'',
-    category:cleanTitle(raw.category_name||raw.category||'Autre'),
+    category:genreLabel(cleanTitle(raw.category_name||raw.category||'Autre')),
     plot:raw.plot||raw.description||raw.overview||'',
     url:raw.stream_url||raw.url||'',
     series_id:isSerie?(raw.series_id||raw.id||null):null,
@@ -1303,10 +1328,20 @@ const QUAL_BADGE  = {
   'H265':'qb-hevc','H.265':'qb-hevc','HD':'qb-hd','SD':'qb-sd'
 };
 function qualLabel(title){
-  const m=title.match(QUAL_SUFFIX);
+  const m=liveMarks(title).match(QUAL_SUFFIX);
   return m?m[1].toUpperCase():'STD';
 }
-function qualBadge(q){ return QUAL_BADGE[q]||'qb-std'; }
+function qualBadge(q){ return QUAL_BADGE[String(q).replace(' ◉','')]||'qb-std'; }
+// Titre affiché d'une chaîne étrangère : sans le préfixe qui répète son pays
+// (« US - A&E » → « A&E » dans le rayon États-Unis). Le préfixe reste dans la
+// clé de regroupement (liveKey) : deux pays ne fusionnent jamais.
+function liveShown(item){
+  const t=liveBase(item.title), c=item.country;
+  if(!c||c==='FR'||!window.PF_XT) return t;
+  const m=/^([A-Z]{2,5})\s*[-|:]\s*(\S.*)$/.exec(t);
+  if(!m) return t;
+  return (m[1]===c||PF_XT.country(m[1]+' | X')===c) ? m[2] : t;
+}
 function groupLiveItems(items){
   // Dédup global par nom normalisé : une chaîne n'apparaît qu'UNE fois,
   // ses différentes qualités deviennent des variantes. Catégorie nettoyée.
@@ -1315,11 +1350,13 @@ function groupLiveItems(items){
     const key=liveKey(item.title);
     if(!key)return;
     if(!groups[key]){
-      groups[key]={title:liveBase(item.title),image:item.image,category:item._cshelf||cleanLiveCat(item.category,item.country),isLive:true,variants:[]};
+      groups[key]={title:liveShown(item),image:item.image,category:item._cshelf||cleanLiveCat(item.category,item.country),isLive:true,variants:[]};
       order.push(key);
     }
     const g=groups[key];
-    const q=qualLabel(item.title);
+    let q=qualLabel(item.title);
+    // Deux flux de même qualité dont un seul marqué « ◉ » : on garde les deux.
+    if(/◉/.test(item.title)&&g.variants.some(v=>v.qualLabel===q))q+=' ◉';
     if(!g.variants.some(v=>v.qualLabel===q))g.variants.push({...item,title:g.title,qualLabel:q});
     if(item.image&&!g.image)g.image=item.image;
   });
@@ -1396,8 +1433,14 @@ function saveCache(vod,series,live){
   try{
     // Le cache ne garde qu'une partie du catalogue : les chaînes du pays choisi
     // d'abord, sinon un démarrage depuis le cache n'afficherait pas ce pays.
-    const sel=window.PF_XT?PF_XT.getCountry(PF_XT.countries(live,i=>i.country||'')):'';
-    if(sel) live=live.filter(i=>i.country===sel).concat(live.filter(i=>i.country!==sel));
+    // Liste COMPLÈTE des pays gardée à part : le cache ne contient qu'une partie
+    // des chaînes, et le sélecteur n'aurait sinon montré que quelques pays.
+    const ctry=window.PF_XT?PF_XT.countries(live,i=>i.country||''):[];
+    const sel=window.PF_XT?PF_XT.getCountry(ctry):'';
+    // « Tous les pays » : la France d'abord, sinon le cache ne gardait que les
+    // premières chaînes du fournisseur (souvent 3 chaînes françaises seulement).
+    const first=sel||'FR';
+    live=live.filter(i=>i.country===first).concat(live.filter(i=>i.country!==first));
     // Ne stocker que les champs essentiels pour limiter la taille
     const trim=arr=>arr.map(i=>({
       title:i.title,image:i.image,category:i.category,
@@ -1412,7 +1455,7 @@ function saveCache(vod,series,live){
     for(let essai=0; essai<3; essai++){
       const payload=JSON.stringify({
         vod:trim(vod.slice(0,n)),series:trim(series.slice(0,n)),
-        live:trim(live.slice(0,n)),ts:Date.now(),partiel:true
+        live:trim(live.slice(0,n)),ctry,ts:Date.now(),partiel:true
       });
       if(payload.length<=CACHE_MAX_BYTES){
         localStorage.setItem(CACHE_KEY,payload);
@@ -1432,13 +1475,46 @@ function saveCache(vod,series,live){
 
 // ══════ CONTENT LOADING ══════════════════════════════════════════════════
 // Fetch + normalisation des 3 sources → {allVod,allSeries,liveRaw}
-async function fetchContentData(){
-  // Anti-cache : garantit qu'on récupère TOUJOURS le dernier .json publié
-  // (aucune couche HTTP/WebView ne peut resservir une vieille copie).
-  const _cb='?cb='+Date.now();
-  const vodJson    = await bridgeFetch(GH+'vod.json'+_cb);
-  const seriesJson = await bridgeFetch(GH+'series.json'+_cb);
-  const liveJson   = await bridgeFetch(GH+'live.json'+_cb);
+// Empreinte (ETag) du catalogue actuellement en mémoire : tant qu'elle ne
+// change pas côté serveur, un rafraîchissement ne relit ni ne retraite rien.
+let _catTags='';
+const CAT_FILES=['vod.json','series.json','live.json'];
+const _pause=()=>new Promise(r=>setTimeout(r,0));
+// Les trois fichiers par fetch(), en parallèle et sans bloquer l'affichage (le
+// pont Java est synchrone : il fige l'écran le temps du téléchargement).
+// `no-cache` = revalidation : un fichier inchangé revient du cache HTTP (304)
+// au lieu d'être re-téléchargé. null si fetch() est indisponible ou échoue.
+async function fetchCatalog(skipSame){
+  if(typeof fetch!=='function')return null;
+  try{
+    const limit=new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),25000));
+    const rs=await Promise.race([Promise.all(CAT_FILES.map(f=>fetch(GH+f,{cache:'no-cache'}).catch(()=>null))),limit]);
+    if(!rs.some(r=>r&&r.ok))return null;
+    const tags=rs.map(r=>(r&&r.ok&&(r.headers.get('etag')||r.headers.get('last-modified')))||'');
+    const tag=tags.every(Boolean)?tags.join('|'):'';
+    if(skipSame&&tag&&tag===_catTags){
+      rs.forEach(r=>{try{r&&r.body&&r.body.cancel();}catch(e){}});
+      return {unchanged:true};
+    }
+    const js=await Promise.race([Promise.all(rs.map(r=>r&&r.ok?r.json().then(_xf).catch(()=>null):null)),limit]);
+    return {js,tag};
+  }catch(e){return null;}
+}
+// Fetch + normalisation des 3 sources → {allVod,allSeries,liveRaw}
+// skipSame : renvoie {unchanged:true} si le catalogue en mémoire est à jour.
+async function fetchContentData(skipSame){
+  let vodJson,seriesJson,liveJson,tag='';
+  const c=await fetchCatalog(skipSame);
+  if(c&&c.unchanged)return c;
+  if(c){ [vodJson,seriesJson,liveJson]=c.js; tag=c.tag; }
+  else{
+    // Repli (pont Java de l'APK). Anti-cache : aucune couche HTTP/WebView ne
+    // peut resservir une vieille copie.
+    const _cb='?cb='+Date.now();
+    vodJson    = await bridgeFetch(GH+'vod.json'+_cb);
+    seriesJson = await bridgeFetch(GH+'series.json'+_cb);
+    liveJson   = await bridgeFetch(GH+'live.json'+_cb);
+  }
   if(!vodJson&&!seriesJson&&!liveJson)return null;
   const seen=new Set(),allVod=[],allSeries=[];
   function addItem(raw,isSerie){
@@ -1447,9 +1523,18 @@ async function fetchContentData(){
     if(seen.has(key))return;seen.add(key);
     if(isSerie)allSeries.push(item);else allVod.push(item);
   }
-  extractArr(vodJson).forEach(r=>addItem(r,false));
-  extractArr(seriesJson).forEach(r=>addItem(r,true));
-  const liveRaw=extractArr(liveJson).map((ch,i)=>({
+  // Par tranches, en rendant la main entre deux : la télécommande reste
+  // réactive pendant qu'un rafraîchissement traite des milliers de fiches.
+  async function each(arr,fn){
+    for(let i=0;i<arr.length;i+=1500){
+      for(let j=i,e=Math.min(arr.length,i+1500);j<e;j++)fn(arr[j],j);
+      await _pause();
+    }
+  }
+  await each(extractArr(vodJson),r=>addItem(r,false));
+  await each(extractArr(seriesJson),r=>addItem(r,true));
+  const liveRaw=[];
+  await each(extractArr(liveJson),(ch,i)=>liveRaw.push({
     title:cleanTitle(ch.title||ch.name||'Sans titre'),
     image:ch.stream_icon||ch.image||'',
     category:cleanTitle(ch.category_name||ch.category||'Live TV'),
@@ -1458,6 +1543,7 @@ async function fetchContentData(){
     country:window.PF_XT?PF_XT.country(ch.category_name||ch.category||''):'',
     stream_id:ch.stream_id||String(i),
   }));
+  _catTags=tag;
   return{allVod,allSeries,liveRaw};
 }
 
@@ -1467,6 +1553,7 @@ async function loadContent(){
     // 1) Essayer le cache d abord (instantane)
     const cache=getCached();
     if(cache){
+      S._ctryCache=cache.ctry||null;
       buildContent(cache.vod,cache.series,cache.live);
       $('loading').hidden=true;
       // MAJ silencieuse du contenu en arriere-plan
@@ -1516,8 +1603,8 @@ let _refreshing=false;
 async function refreshContentSilently(){
   if(_refreshing)return;_refreshing=true;
   try{
-    const d=await fetchContentData();
-    if(!d||(!d.allVod.length&&!d.allSeries.length))return;
+    const d=await fetchContentData(true);
+    if(!d||d.unchanged||(!d.allVod.length&&!d.allSeries.length))return;
     saveCache(d.allVod,d.allSeries,d.liveRaw);
     // Meme filtre que buildContent : ce chemin met a jour les donnees sans
     // repasser par le rendu, il doit donc filtrer lui aussi.
@@ -1609,7 +1696,7 @@ function buildContent(allVod,allSeries,liveRaw){
   if(favItems.length)rows.push({title:'♥ Mes favoris',items:favItems});
   if(trending.length)rows.push({title:'Nouveautes Films',items:trending});
   if(newSeries.length)rows.push({title:'Nouveautes Series',items:newSeries});
-  if(S.heroPool.length)rows.push({title:'Recommande pour vous',items:S.heroPool.slice(0,30)});
+  if(S.heroPool.length)rows.push({title:'Recommandé pour vous',items:S.heroPool.slice(0,30)});
   Object.entries(byCat)
     .filter(([cat])=>!ADULT_RE.test(cat)&&!LATEST_RE.test(cat))
     .sort((a,b)=>b[1].length-a[1].length)
@@ -1665,9 +1752,13 @@ function setHero(item){
   // Affichage immediat avec donnees existantes
   $('hero-title').textContent=item.title||'';
   $('hero-meta').textContent=[prettyCat(item),item.quality].filter(Boolean).join('  ·  ');
-  $('hero-plot').textContent=item.plot||'Description non disponible.';
+  // Une chaîne n'a ni synopsis ni note : on dit d'où elle émet plutôt que
+  // d'afficher « Description non disponible » et une note vide.
+  const _pays=item.isLive&&window.PF_XT&&(item.country||(item.variants&&item.variants[0]&&item.variants[0].country));
+  $('hero-plot').textContent=item.plot||(item.isLive?('En direct'+(_pays?' · '+PF_XT.name(_pays):'')):'Description non disponible.');
   const score=$('hb-score'),qual=$('hb-qual'),cat=$('hb-cat');
   score.textContent='★ --';
+  score.style.display=item.isLive?'none':'';
   qual.textContent=item.quality||'HD';
   cat.textContent=prettyCat(item);
   qual.style.display=item.quality?'':'none';
@@ -1723,18 +1814,43 @@ function rowFormat(row){
   }
   return (tot && live*2>tot) ? 'live' : 'poster';
 }
+// Seuls les premiers rayons reçoivent leurs cartes tout de suite ; les suivants
+// (hors écran) sont remplis par petites tranches, pour que l'onglet s'affiche
+// sans attendre des centaines de cartes. focus() remplit d'office le rayon visé.
+let _rowsGen=0,_rowsCur=[];
+function fillRow(ri){
+  const items=$('ri'+ri),row=_rowsCur[ri];
+  if(!items||!row||items.dataset.ok)return;
+  items.dataset.ok='1';items.style.minHeight='';
+  const fmt=rowFormat(row);
+  row.items.forEach((item,ci)=>items.appendChild(mkCard(item,ri,ci,row.isLive,fmt)));
+}
+function ensureRows(upTo){for(let i=0;i<=upTo&&i<_rowsCur.length;i++)fillRow(i);}
 function renderRows(rows){
   const c=$('content');c.innerHTML='';
+  const gen=++_rowsGen;_rowsCur=rows;
   rows.forEach((row,ri)=>{
     const rowEl=document.createElement('div');
     rowEl.className='row';rowEl.dataset.ri=ri;
     rowEl.innerHTML=`<div class="row-title" data-n="${pad2(ri+1)}"><span class="row-title-accent"></span>${esc(row.title)}</div>`;
     const items=document.createElement('div');
     items.className='row-items';items.id='ri'+ri;
-    const fmt=rowFormat(row);
-    row.items.forEach((item,ci)=>items.appendChild(mkCard(item,ri,ci,row.isLive,fmt)));
     rowEl.appendChild(items);c.appendChild(rowEl);
   });
+  ensureRows(3);
+  // Hauteur réservée aux rayons encore vides (celle d'un rayon rempli du même
+  // format) : la page ne bouge pas quand leurs cartes arrivent.
+  const h={};let h0=0;
+  for(let i=0;i<4&&i<rows.length;i++){const f=rowFormat(rows[i]),v=$('ri'+i).offsetHeight;if(v){h[f]=h[f]||v;h0=h0||v;}}
+  for(let i=4;i<rows.length;i++){const v=h[rowFormat(rows[i])]||h0;if(v)$('ri'+i).style.minHeight=v+'px';}
+  let next=4;
+  (function more(){
+    if(next>=rows.length)return;
+    setTimeout(()=>{
+      if(gen!==_rowsGen)return;
+      fillRow(next++);fillRow(next++);fillRow(next++);more();
+    },25);
+  })();
 }
 
 // ══════ IMAGES PARESSEUSES ══════════════════════════════════════════════
@@ -1975,6 +2091,7 @@ function openPanel(item){
 }
 function closePanel(){
   $('panel').hidden=true;
+  if(S._favChg&&S.sec==='home'){S._favChg=false;renderTabHome();return;}  // favori ajouté/retiré → rafraîchir l'accueil
   // Restaure la zone d'origine (hero/grid/row/search). Repli : 'grid' si on est
   // sur la vue grille, sinon 'row'.
   const ret=S.panelRet;
@@ -1988,15 +2105,28 @@ function closePanel(){
 
 let _epMap=null;   // episodes_map.json (90 Ko) lu une seule fois par session
 async function loadSeries(sid){
+  // Les épisodes arrivent après coup. Entre-temps la fiche a pu être fermée ou
+  // remplacée par une autre série : une réponse périmée ne doit pas réécrire la
+  // fiche affichée. Et quand elle est bonne, saisons et épisodes sont
+  // reconstruits : on replace le focus, sinon il disparaissait de l'écran si
+  // l'on était déjà descendu dans la liste.
+  const fill=d=>{
+    if($('panel').hidden||!S.panelItem||String(S.panelItem.series_id)!==String(sid))return;
+    buildPanel(d);
+    if(S.zone==='panel-tabs'||S.zone==='panel-eps'){
+      if(S.zone==='panel-eps'&&!S.panelEps.length)S.zone=S.panelSmeta.length?'panel-tabs':'panel-acts';
+      focus();
+    }
+  };
   const map=_epMap||(_epMap=await bridgeFetch(GH+'episodes_map.json'));
   if(map&&map[sid]){
     const partIdx=map[sid];
     const part=await bridgeFetch(GH+`episodes_part${partIdx}.json`);
-    if(part&&part[sid]){buildPanel(part[sid]);return;}
+    if(part&&part[sid]){fill(part[sid]);return;}
   }
   // Fallback API
   const data=await bridgeFetch(`${API}?action=get_series_info&series_id=${sid}&username=${U}&password=${P}`);
-  if(data)buildPanel(data);
+  if(data)fill(data);
 }
 function buildPanel(data){
   // Format statique (episodes_part*.json) = data.seasons ; format API = data.episodes
@@ -2075,6 +2205,12 @@ function buildPanel(data){
     if(S.panelWatch)S.panelEpIdx=S.panelWatch.ei;
   }
 }
+// Le fournisseur nomme l'épisode « FR - Série - S02E01 - Titre » : la série et
+// le code sont déjà affichés, on ne garde que le titre.
+function epName(ep,i){
+  const t=String(ep.title||ep.info?.name||'').replace(/^.*?\bS\d{1,2}\s*E\d{1,3}\b\s*[-:–]?\s*/i,'').trim();
+  return t||('Épisode '+(i+1));
+}
 function renderEps(sNum){
   const epList=S.panelSmap[sNum]||[];
   S.panelEps=epList;
@@ -2093,7 +2229,7 @@ function renderEps(sNum){
       <img class="pep-thumb" src="${esc(ep.thumb||ep.info?.movie_image||S.panelItem.image||BLANK)}" loading="lazy" onerror="this.onerror=null;this.src=BLANK">
       <div style="flex:1;min-width:0">
         <div class="pep-code">${esc(code)}${dur?` · ${esc(dur)}`:''}</div>
-        <div class="pep-title">${esc(ep.title||ep.info?.name||('Episode '+(i+1)))}</div>
+        <div class="pep-title">${esc(epName(ep,i))}</div>
         ${pct>2&&!done?`<div class="pep-pct">${Math.round(pct)}% vu</div><div class="ep-prog"><div class="ep-prog-fill" style="width:${Math.min(pct,100)}%"></div></div>`:''}
       </div>
       <div class="pep-play">${done?'✓':(hasUrl?'▶':'–')}</div>`;
@@ -2173,6 +2309,7 @@ function playItem(item,startMs){
   stopPreview();
   const url=(item.url||'').replace(/^https?:\/\//i,'http://');
   if(!url)return;
+  S.lastProgUrl=item.isLive?null:url;   // la clé de progression ne vaut que pour CE flux
   const title=item.title||'';
   const sub=item.subtitle||'';
   const epsJson=item.epsJson||'[]';            // playlist épisodes (next + auto-advance)
@@ -2194,7 +2331,7 @@ function playItem(item,startMs){
 window.onAndroidPlayerClosed=function(url,posMs,durMs){
   // Après un auto-advance, l'URL renvoyée est l'épisode réellement en cours →
   // on retrouve sa vraie clé via _epUrlMap (sinon repli sur lastProgKey).
-  const key=(window._epUrlMap&&window._epUrlMap[url])||S.lastProgKey;
+  const key=(window._epUrlMap&&window._epUrlMap[url])||(url===S.lastProgUrl?S.lastProgKey:null);
   if(key&&durMs>5000){
     const pct=Math.round((posMs/durMs)*100);
     // t/d en SECONDES, comme Xstream (app.js) : les deux interfaces d'un meme
@@ -2210,8 +2347,9 @@ window.onAndroidPlayerClosed=function(url,posMs,durMs){
       if(pb)pb.querySelector('.cprog-fill').style.width=Math.min(pct,100)+'%';
     });
   }
-  if(S.lastProgItem)pushHist(S.lastProgItem);
-  S.lastProgKey=null;S.lastProgItem=null;
+  // Le lecteur rappelle toutes les 15 s : on GARDE la clé, sinon un film
+  // n'était enregistré qu'une fois (vers 30 s) et ne reprenait jamais.
+  if(S.lastProgItem){pushHist(S.lastProgItem);S.lastProgItem=null;}
 };
 
 // ══════ VOICE SEARCH ════════════════════════════════════════════════════
@@ -2301,7 +2439,7 @@ function openQualPicker(item){
     const el=document.createElement('div');
     el.className='qp-item';el.dataset.qi=i;
     const bClass=qualBadge(v.qualLabel);
-    el.innerHTML=`<span class="qp-qual">${esc(v.qualLabel==='STD'?'Standard':v.qualLabel)}</span><span class="qp-badge ${bClass}">${esc(v.qualLabel)}</span>`;
+    el.innerHTML=`<span class="qp-qual">${esc(v.qualLabel.replace('STD','Standard'))}</span><span class="qp-badge ${bClass}">${esc(v.qualLabel)}</span>`;
     c.appendChild(el);
   });
   $('qual-picker').hidden=false;
@@ -2548,10 +2686,12 @@ function buildLiveRows(liveItems){
     const pb=CATPRIO[b[0]]!==undefined?CATPRIO[b[0]]:80;
     return pa!==pb ? pa-pb : b[1].length-a[1].length;
   }).map(function(e){
-    const cat=e[0], list=liveSortLocalFirst(e[1],globalCount), head=list.slice(0,max);
+    const cat=e[0], list=liveSortLocalFirst(e[1],globalCount);
+    // Rayons français (France, Sport, Cinéma…) : toujours la longueur pleine.
+    const lim=CATPRIO[cat]!==undefined ? LIVE_SHELF_MAX : max, head=list.slice(0,lim);
     return {
       title:cat, isLive:true,
-      items:list.length>max
+      items:list.length>lim
         ? head.concat([{seeAll:true,gridType:'live',gridCat:cat,catLabel:cat,title:'Voir tout',count:list.length}])
         : head
     };
@@ -2585,7 +2725,7 @@ const SHELF_PRIO = [
   [/com[ée]die/i,                          25],
   [/drame|drama|romance/i,                 30],
   [/horreur|thriller|[ée]pouvante|horror/i,35],
-  [/sci-?fi|fantast|fantasy/i,             40],
+  [/sci-?fi|science|fantast|fantasy/i,     40],
   [/anim[ée]|manga/i,                      45],
   [/crime|mafia|policier/i,                50],
   [/document|histoire|biograph/i,          55],
@@ -2674,28 +2814,43 @@ function shelfSeeAllCard(gridType,label,count){
 // </shelves-logic>
 
 // ── Rendus par tab ───────────────────────────────────────────────────────
+// Les rayons tirés du catalogue (tri, dédoublonnage de milliers de fiches) ne
+// changent que lorsque le catalogue change : on les calcule une fois par
+// catalogue (`dep` = le tableau source, remplacé à chaque rafraîchissement)
+// au lieu de les recalculer à chaque changement d'onglet.
+const _memoV={};
+function memo(key,dep,fn){
+  const m=_memoV[key]; if(m&&m.dep===dep) return m.val;
+  const val=fn(); _memoV[key]={dep:dep,val:val}; return val;
+}
 function renderTabHome(){
   const rows=[];
   // Étagère d'applications EN PREMIER (au-dessus de Poursuivre)
   if(S.appItems.length&&storeGet('pf_show_apps',true))rows.push({title:'Applications',items:S.appItems,isApps:true});
   // Poursuivre = en cours + favoris, TOUS types confondus
-  const poursuivre=poursuivreItems(null);
-  if(poursuivre.length)rows.push({title:'Poursuivre',items:poursuivre});
+  const enCours=inProgressItems();
+  if(enCours.length)rows.push({title:'Poursuivre',items:enCours});
+  const favs=getFavs().map(resolveItem).filter(i=>i&&isClean(i)).slice(0,40);
+  if(favs.length)rows.push({title:'♥ Mes favoris',items:favs});
   // Les rangees Nouveautes recoivent une carte « Voir tout » : c'est le point
   // d'entree vers la grille complete (tous rayons confondus), donc vers les
   // titres qui n'ont pas d'etagere dediee sur cet ecran.
-  const _vodC=S.allVod.filter(isClean), _serC=S.allSeries.filter(isClean);
-  const newFilms=dedupeByTitle(_vodC.filter(i=>i.image).sort((a,b)=>Number(b.added||0)-Number(a.added||0))).slice(0,20);
-  if(newFilms.length)rows.push({title:'Nouveaux films',items:newFilms.concat([shelfSeeAllCard('movies','Tous les films',_vodC.length)])});
-  const newSeries=dedupeByTitle(_serC.filter(i=>i.image).sort((a,b)=>Number(b.added||0)-Number(a.added||0))).slice(0,20);
-  if(newSeries.length)rows.push({title:'Nouvelles series',items:newSeries.concat([shelfSeeAllCard('shows','Toutes les series',_serC.length)])});
-  if(S.heroPool.length)rows.push({title:'Recommande pour vous',items:S.heroPool.slice(0,25)});
+  memo('homeNew',S.allItems,()=>{
+    const r=[];
+    const _vodC=S.allVod.filter(isClean), _serC=S.allSeries.filter(isClean);
+    const newFilms=dedupeByTitle(_vodC.filter(i=>i.image).sort((a,b)=>Number(b.added||0)-Number(a.added||0))).slice(0,20);
+    if(newFilms.length)r.push({title:'Nouveaux films',items:newFilms.concat([shelfSeeAllCard('movies','Tous les films',_vodC.length)])});
+    const newSeries=dedupeByTitle(_serC.filter(i=>i.image).sort((a,b)=>Number(b.added||0)-Number(a.added||0))).slice(0,20);
+    if(newSeries.length)r.push({title:'Nouvelles séries',items:newSeries.concat([shelfSeeAllCard('shows','Toutes les séries',_serC.length)])});
+    return r;
+  }).forEach(r=>rows.push(r));
+  if(S.heroPool.length)rows.push({title:'Recommandé pour vous',items:S.heroPool.slice(0,25)});
   // Categories mixtes — l'accueil reste une vitrine : on limite le NOMBRE
   // d'etageres, mais plus le contenu (les onglets Films/Series, eux, montrent
   // desormais TOUTES les categories). Le filtrage isClean se fait AVANT le
   // regroupement, sinon une categorie pouvait passer le seuil puis s'afficher
   // vide une fois nettoyee.
-  buildCatRows(S.allItems.filter(isClean),null).slice(0,HOME_MAX_SHELVES).forEach(r=>rows.push(r));
+  memo('homeCat',S.allItems,()=>buildCatRows(S.allItems.filter(isClean),null).slice(0,HOME_MAX_SHELVES)).forEach(r=>rows.push(r));
   if(S.liveItems.length)rows.push({title:'TV Direct',items:S.liveItems.slice(0,25),isLive:true});
   S.rows=rows;
   if(S.heroPool.length)setHero(S.heroPool[Math.floor(Math.random()*Math.min(S.heroPool.length,30))]);
@@ -2707,13 +2862,18 @@ function renderTabMovies(){
   const rows=[];
   const p=poursuivreItems('vod');                       // Films : que les films
   if(p.length)rows.push({title:'Poursuivre',items:p});
-  const _vodC=S.allVod.filter(isClean);
-  const newFilms=dedupeByTitle(_vodC.filter(i=>i.image).sort((a,b)=>Number(b.added||0)-Number(a.added||0))).slice(0,25);
-  if(newFilms.length)rows.push({title:'Nouveaux films',items:newFilms.concat([shelfSeeAllCard('movies','Tous les films',_vodC.length)])});
-  // TOUTES les categories de films, sans coupe au rang ni exclusion LATEST.
-  buildCatRows(S.allVod.filter(isClean),'movies').forEach(r=>rows.push(r));
+  const _c=memo('movies',S.allVod,()=>{
+    const r=[];
+    const _vodC=S.allVod.filter(isClean);
+    const newFilms=dedupeByTitle(_vodC.filter(i=>i.image).sort((a,b)=>Number(b.added||0)-Number(a.added||0))).slice(0,25);
+    if(newFilms.length)r.push({title:'Nouveaux films',items:newFilms.concat([shelfSeeAllCard('movies','Tous les films',_vodC.length)])});
+    // TOUTES les categories de films, sans coupe au rang ni exclusion LATEST.
+    buildCatRows(_vodC,'movies').forEach(x=>r.push(x));
+    return {rows:r,pool:_vodC.filter(i=>i.image).slice(0,30)};
+  });
+  _c.rows.forEach(r=>rows.push(r));
   S.rows=rows;
-  if(S.allVod.length){const pool=S.allVod.filter(i=>isClean(i)&&i.image);setHero(pool[Math.floor(Math.random()*Math.min(pool.length,30))]);}
+  if(S.allVod.length){const pool=_c.pool;setHero(pool[Math.floor(Math.random()*Math.min(pool.length,30))]);}
   renderRows(rows);S.zone='row';S.rowIdx=0;S.cardIdx=0;focus();
 }
 
@@ -2721,13 +2881,18 @@ function renderTabShows(){
   const rows=[];
   const p=poursuivreItems('series');                    // Séries : que les séries
   if(p.length)rows.push({title:'Poursuivre',items:p});
-  const _serC=S.allSeries.filter(isClean);
-  const newSeries=dedupeByTitle(_serC.filter(i=>i.image).sort((a,b)=>Number(b.added||0)-Number(a.added||0))).slice(0,25);
-  if(newSeries.length)rows.push({title:'Nouvelles series',items:newSeries.concat([shelfSeeAllCard('shows','Toutes les series',_serC.length)])});
-  // TOUTES les categories de series, sans coupe au rang ni exclusion LATEST.
-  buildCatRows(S.allSeries.filter(isClean),'shows').forEach(r=>rows.push(r));
+  const _c=memo('shows',S.allSeries,()=>{
+    const r=[];
+    const _serC=S.allSeries.filter(isClean);
+    const newSeries=dedupeByTitle(_serC.filter(i=>i.image).sort((a,b)=>Number(b.added||0)-Number(a.added||0))).slice(0,25);
+    if(newSeries.length)r.push({title:'Nouvelles séries',items:newSeries.concat([shelfSeeAllCard('shows','Toutes les séries',_serC.length)])});
+    // TOUTES les categories de series, sans coupe au rang ni exclusion LATEST.
+    buildCatRows(_serC,'shows').forEach(x=>r.push(x));
+    return {rows:r,pool:_serC.filter(i=>i.image).slice(0,30)};
+  });
+  _c.rows.forEach(r=>rows.push(r));
   S.rows=rows;
-  if(S.allSeries.length){const pool=S.allSeries.filter(i=>isClean(i)&&i.image);setHero(pool[Math.floor(Math.random()*Math.min(pool.length,30))]);}
+  if(S.allSeries.length){const pool=_c.pool;setHero(pool[Math.floor(Math.random()*Math.min(pool.length,30))]);}
   renderRows(rows);S.zone='row';S.rowIdx=0;S.cardIdx=0;focus();
 }
 
@@ -2871,7 +3036,7 @@ function activateSetting(idx){
     }
     try{location.reload();}catch(e){}
   }
-  else if(action==='update'){window.AndroidBridge?.checkUpdateAsync?.();}
+  else if(action==='update'){cosmosCheckUpdate(true);}
   else if(action==='refresh'){
     try{localStorage.removeItem(CACHE_KEY);}catch{}
     loadContent();gotoSection('home');
@@ -2951,7 +3116,7 @@ function _cosCountryFilter(list){
   const k=i=>i.country==='FR'?'':(i.country||'~');
   return out.map((x,n)=>[x,n]).sort((a,b)=>k(a[0]).localeCompare(k(b[0]))||a[1]-b[1]).map(p=>p[0]);
 }
-function _cosCountryList(){return window.PF_XT&&S._liveRaw?PF_XT.countries(S._liveRaw,i=>i.country||''):[];}
+function _cosCountryList(){const l=window.PF_XT&&S._liveRaw?PF_XT.countries(S._liveRaw,i=>i.country||''):[];return S._ctryCache&&S._ctryCache.length>l.length?S._ctryCache:l;}
 function _cosCountryLabel(){const c=window.PF_XT?PF_XT.getCountry(_cosCountryList()):'';return c?PF_XT.label(c):'Tous les pays';}
 function openCountryPicker(){
   if(!window.PF_XT)return;
@@ -2960,6 +3125,7 @@ function openCountryPicker(){
   items.forEach(it=>{it.active=(it.value===cur);});
   openPicker('🌍 Pays des chaînes TV','Ne montre que les chaînes du pays choisi.',items,Math.max(0,items.findIndex(i=>i.value===cur)),it=>{
     PF_XT.setCountry(it.value);
+    const hc=document.querySelector('#hero-acts .btn-ctry');if(hc)hc.textContent='🌍 '+_cosCountryLabel();
     if(S._liveRaw)S.liveItems=_cosRegionFilter(groupLiveItems(_cosCountryFilter(S._liveRaw)));
     closePicker();
     if(S.sec==='live')renderTabLive();
@@ -3117,8 +3283,7 @@ function managePreview(){
 // ══════ FOCUS ════════════════════════════════════════════════════════════
 function focus(){
   // Clear all focus
-  qAll('.ni,.nav-icon,.fpill,.card,.btn-hero,.panel-act-btn,.panel-tab,.pep,.resume-btn,.set-item,.kbk').forEach(el=>el.classList.remove('foc'));
-  ['nav-vpn','nav-settings','nav-search-outer'].forEach(id=>{const el=$(id);if(el)el.classList.remove('foc');});
+  qAll('.foc:not(.t-btn)').forEach(el=>el.classList.remove('foc'));
 
   const z=S.zone;
   // Hero replie des la 2e rangee : plus de cartes visibles pendant le parcours
@@ -3146,6 +3311,7 @@ function focus(){
     if(btns[S.hBtn])btns[S.hBtn].classList.add('foc');
   }
   else if(z==='row'){
+    ensureRows(S.rowIdx+2);
     scrollToRow();
     const row=S.rows[S.rowIdx];if(!row)return;
     const items=$('ri'+S.rowIdx)?.querySelectorAll('.card');
@@ -3500,7 +3666,7 @@ function onKey(type){
         $('panel').hidden=true;
         if(wasHome)renderTabHome(); else closePanel();
       }else{
-        const nowFav=toggleFav(S.panelItem);
+        const nowFav=toggleFav(S.panelItem);S._favChg=true;
         $('panel-btn-fav').textContent=nowFav?'♥ Favoris':'♡ Favoris';
         $('panel-btn-fav').classList.toggle('is-fav',nowFav);
         // un favori rend l'item "suivi" → garder le bouton Retrait cohérent
@@ -3514,8 +3680,9 @@ function onKey(type){
 
   if(z==='panel-tabs'){
     if(type==='U'){S.zone='panel-acts';focus();}
-    else if(type==='L'){S.panelTabIdx=Math.max(0,S.panelTabIdx-1);changePanelSeason(S.panelTabIdx);}
-    else if(type==='R'){S.panelTabIdx=Math.min(S.panelSmeta.length-1,S.panelTabIdx+1);changePanelSeason(S.panelTabIdx);}
+    // focus() après le changement de saison : sinon le cadre restait sur l'ancienne saison
+    else if(type==='L'){S.panelTabIdx=Math.max(0,S.panelTabIdx-1);changePanelSeason(S.panelTabIdx);focus();}
+    else if(type==='R'){S.panelTabIdx=Math.min(S.panelSmeta.length-1,S.panelTabIdx+1);changePanelSeason(S.panelTabIdx);focus();}
     else if(type==='D'){if($('panel-eps').children.length){S.zone='panel-eps';S.panelEpIdx=0;focus();}}
     else if(type==='E'){changePanelSeason(S.panelTabIdx);}
     else if(type==='B'){S.zone='panel-acts';focus();}
@@ -3693,7 +3860,7 @@ function cosmosUpdateChannel(){
   try{ const c=window.AndroidBridge.getUpdateChannel(); if(c) return String(c); }catch(e){}
   return 'default';
 }
-async function cosmosCheckUpdate(){
+async function cosmosCheckUpdate(manual){
   if(!window.AndroidBridge?.getApkVersion) return;
   try{
     const v=await fetch(GH+'version.json?cb='+Date.now()).then(r=>r.json());
@@ -3703,6 +3870,7 @@ async function cosmosCheckUpdate(){
     const remote=parseInt(v[vk],10);
     const local=parseInt(window.AndroidBridge.getApkVersion()||'0',10);
     if(remote>local) showUpdateToast('v'+remote, v[uk]);
+    else if(manual) window._onUpdateResult({upToDate:true,currentVersion:local});
   }catch(e){}
 }
 

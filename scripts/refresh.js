@@ -266,10 +266,10 @@ function hasEpisodeChanges(local, remote){
   return false;
 }
 
-// Films et séries : on ne garde que le français (et le multi-langues), comme
+// Films et séries : on ne garde que le français, comme
 // avant le 03/12. Le nouveau fournisseur expose toutes les langues (162 000
 // films) : 95 Mo de catalogue à charger à chaque démarrage, d'où la lenteur.
-const KEEP_CAT = /^(FR|MULTI|CA - QU)|QU[EÉ]BEC|ADULT|XXX/i;
+const KEEP_CAT = /^(FR\b|CA - QU)|QU[EÉ]BEC|ADULT|XXX/i;
 const keepCat = (catMap, x) => KEEP_CAT.test(cleanTitle(catMap[String(x.category_id)] || x.category_name));
 
 // ─── Refresh séries (intelligent) ─────────────────────────────────────────────
@@ -343,7 +343,7 @@ async function refreshSeries(creds){
       username   : creds.username,
       note       : "stream_url pointe vers get_series_info"
     },
-    categories: Array.isArray(cats) ? cats : [],
+    categories: Array.isArray(cats) ? cats.filter(c => keepCat({}, c)) : [],
     items
   };
 
@@ -393,7 +393,7 @@ async function refreshVod(creds){
       source_base: creds.base,
       username   : creds.username
     },
-    categories: Array.isArray(cats) ? cats : [],
+    categories: Array.isArray(cats) ? cats.filter(c => keepCat({}, c)) : [],
     items
   };
 
@@ -478,6 +478,11 @@ async function refreshEpisodes(creds, seriesResult){
   const allCurrentIds = seriesItems.map(s => String(s.series_id || s.id));
   const idsToProcess  = allCurrentIds.filter(sid => !progress.done.has(sid));
 
+  // Épisodes de séries absentes du catalogue publié (filtre de langue, run
+  // interrompu) : on ne les garde pas.
+  const currentSet = new Set(allCurrentIds);
+  Object.keys(existingEpisodes).forEach(sid => { if(!currentSet.has(sid)) delete existingEpisodes[sid]; });
+
   console.log(`   Cache local  : ${Object.keys(existingEpisodes).length} séries`);
   console.log(`   À vérifier   : ${idsToProcess.length} séries`);
 
@@ -549,6 +554,11 @@ function writeChunks(db){
     slice.forEach(([sid]) => { epMap[sid] = c + 1; });
     console.log(`   ✓ episodes_part${c + 1}.json  (${slice.length} séries, ${kb} KB)`);
   }
+  // Morceaux en trop (le catalogue a rétréci) : sinon ils restent publiés.
+  fs.readdirSync(ROOT).forEach(f => {
+    const m = /^episodes_part(\d+)\.json$/.exec(f);
+    if(m && Number(m[1]) > chunkCount) fs.unlinkSync(path.join(ROOT, f));
+  });
 
   // Supprimer les anciens chunks en surplus
   for(let c = chunkCount + 1; c <= 20; c++){

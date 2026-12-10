@@ -9,7 +9,7 @@ on:
         required: false
         default: 'Refresh manuel'
 
-  # Automatique chaque lundi et jeudi à 3h UTC
+  # Automatique chaque lundi, mercredi et vendredi à 3h UTC
   schedule:
     - cron: '0 3 * * 1,3,5'
 
@@ -43,13 +43,15 @@ jobs:
           git config user.name  "PIPSIFLIX Bot"
           git config user.email "bot@pipsiflix.local"
           git add series.json vod.json live.json episodes_map.json episodes_index.json || true
-          git add episodes_part*.json || true
-          git add --ignore-unmatch vod.m3u series.m3u live.m3u || true
+          git add -A -- 'episodes_part*.json' || true
+          git add -u -- '*.m3u' || true
           if git diff --staged --quiet; then
             echo "Aucun changement détecté — rien à commiter"
           else
             COUNT=$(git diff --staged --name-only | wc -l)
             git commit -m "data: auto-refresh IPTV catalog ($(date '+%Y-%m-%d')) [$COUNT fichiers]"
+            # Un autre robot (build legacy) peut avoir poussé entre-temps.
+            git pull --rebase --autostash origin main
             git push
             echo "✅ Données mises à jour et poussées sur GitHub"
           fi

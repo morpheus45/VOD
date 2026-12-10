@@ -275,16 +275,17 @@ public class TvActivity extends FragmentActivity implements TextureView.SurfaceT
 
             @Override
             public void onShowCustomView(View view, CustomViewCallback cb) {
+                // Par-dessus la WebView, sans la remplacer : setContentView la
+                // détruisait et la sortie du plein écran rendait une page blanche.
                 customView = view;
-                webView.setVisibility(View.GONE);
-                setContentView(view);
+                addContentView(view, new android.view.ViewGroup.LayoutParams(-1, -1));
             }
 
             @Override
             public void onHideCustomView() {
-                setContentView(R.layout.activity_tv);
-                webView = findViewById(R.id.tvWebView);
-                webView.setVisibility(View.VISIBLE);
+                if (customView == null) return;
+                ((android.view.ViewGroup) customView.getParent()).removeView(customView);
+                customView = null;
             }
 
             // Autorise le micro demandé par le WebView (recherche vocale Web Speech).
