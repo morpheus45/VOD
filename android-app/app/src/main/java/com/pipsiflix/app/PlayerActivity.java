@@ -470,6 +470,11 @@ public class PlayerActivity extends FragmentActivity {
                             && System.currentTimeMillis() - lastRetryAtMs > RETRY_RESET_AFTER_MS) {
                         netRetries = 0;
                     }
+                    if (state == Player.STATE_READY && isLiveStream()) {
+                        Log.i(TAG, "Direct : retard " + player.getCurrentLiveOffset()
+                                 + " ms, avance tampon " + (player.getBufferedPosition()
+                                 - player.getCurrentPosition()) + " ms");
+                    }
                     if (state == Player.STATE_ENDED && currentIdx < epUrls.length - 1) {
                         goEp(currentIdx + 1);
                     }
@@ -594,11 +599,23 @@ public class PlayerActivity extends FragmentActivity {
     private androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy loadErrorPolicy() {
         return new androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(LOAD_RETRY_COUNT);
     }
+    // Chaine en direct HLS : le lecteur collait au bord du direct, donc n'avait
+    // que quelques secondes d'avance. Mesure du 15/12 (TV du salon) : un trou
+    // de 5 s dans le VPN suffisait a vider le tampon. On joue 15 s derriere le
+    // direct ; media3 borne ce retard a la fenetre que garde le serveur.
+    private static final long LIVE_OFFSET_MS = 15_000L;
+    private static MediaItem hlsItem(String url) {
+        MediaItem.Builder b = new MediaItem.Builder().setUri(url);
+        if (url.toLowerCase().contains("/live/"))
+            b.setLiveConfiguration(new MediaItem.LiveConfiguration.Builder()
+                    .setTargetOffsetMs(LIVE_OFFSET_MS).build());
+        return b.build();
+    }
     private MediaSource buildSourceFor(String url) {
         return isHlsUrl(url)
             ? new HlsMediaSource.Factory(buildDsFactory())
                     .setLoadErrorHandlingPolicy(loadErrorPolicy())
-                    .createMediaSource(MediaItem.fromUri(url))
+                    .createMediaSource(hlsItem(url))
             : new ProgressiveMediaSource.Factory(buildDsFactory())
                     .setLoadErrorHandlingPolicy(loadErrorPolicy())
                     .createMediaSource(MediaItem.fromUri(url));

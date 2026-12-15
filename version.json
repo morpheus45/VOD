@@ -1,12 +1,12 @@
 {
-  "apk_version": 77,
-  "apk_url": "https://github.com/morpheus45/VOD/releases/download/v77/PIPSILY.apk",
-  "changes": "Chaînes en direct : fin des coupures « Flux interrompu — reprise (x/40) ». Quand le VPN gratuit se fait brider, l'appli le détecte et régénère le tunnel toute seule.",
+  "apk_version": 78,
+  "apk_url": "https://github.com/morpheus45/VOD/releases/download/v78/PIPSILY.apk",
+  "changes": "Chaînes en direct : lecture 15 s derrière le direct pour encaisser les trous du VPN, et plus de double tunnel VPN après une reconnexion. Garde la régénération automatique du tunnel bridé (v78).",
   "vpn_enabled": true,
   "tizen_version": 1,
   "tizen_url": "https://github.com/morpheus45/VOD/releases/download/tv-v1/PIPSILY-TV-signed.wgt",
   "tizen_changes": "Version initiale Samsung TV — Films, Séries, TV en direct",
-  "car_version": 1077,
-  "car_url": "https://github.com/morpheus45/VOD/releases/download/car-v1077/PIPSILY-CAR.apk",
-  "car_changes": "Sur les thèmes TV, les films reprennent enfin là où vous les aviez arrêtés et apparaissent dans « Poursuivre ». Le bouton « Vérifier mise à jour » répond de nouveau. Lecteur : la touche avance ne perturbe plus une chaîne en direct, et plus de retour à l'ancien épisode après une coupure réseau."
+  "car_version": 1078,
+  "car_url": "https://github.com/morpheus45/VOD/releases/download/car-v1078/PIPSILY-CAR.apk",
+  "car_changes": "Chaînes en direct : fin des coupures « Flux interrompu — reprise (x/40) ». Quand le VPN gratuit se fait brider, l'appli le détecte et régénère le tunnel toute seule."
 }

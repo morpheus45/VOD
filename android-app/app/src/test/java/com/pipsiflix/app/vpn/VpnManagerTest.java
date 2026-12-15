@@ -96,4 +96,23 @@ public class VpnManagerTest {
         assertEquals(VpnManager.State.RECONNECTING, m.getState());
         assertEquals(1, appels[0]);
     }
+
+    // 15/12, TV du salon : deux connect() a 1 ms d'ecart → tun0 + tun1.
+    @Test public void connect_simultanes_neMontentQuUnTunnelALaFois() throws Exception {
+        final int[] enCours = {0}, max = {0};
+        WgBackend lent = new FakeBackend() {
+            public void up(Config c) throws Exception {
+                synchronized (max) { enCours[0]++; max[0] = Math.max(max[0], enCours[0]); }
+                Thread.sleep(50);
+                synchronized (max) { enCours[0]--; }
+                super.up(c);
+            }
+        };
+        final VpnManager m = new VpnManager(lent, "com.pipsiflix.app");
+        final VpnServer s = srv("a");
+        Thread t1 = new Thread(() -> m.connect(s)), t2 = new Thread(() -> m.connect(s));
+        t1.start(); t2.start(); t1.join(); t2.join();
+        assertEquals(1, max[0]);
+        assertEquals(VpnManager.State.CONNECTED, m.getState());
+    }
 }
