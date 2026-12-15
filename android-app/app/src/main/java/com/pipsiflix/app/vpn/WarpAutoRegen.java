@@ -13,11 +13,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * ~28 Ko/s puis ~150 o/s (une chaine en direct demande 300 a 600 Ko/s). Le
  * lecteur affichait « Flux interrompu — reprise (n/40) » toutes les ~18 s. Seul
  * le bouton manuel « Regenerer le tunnel » reparait : le lecteur le declenche
- * desormais lui-meme des la 2e reprise d'un incident, au plus une fois toutes
+ * desormais lui-meme des la 3e reprise d'un incident, au plus une fois toutes
  * les 10 minutes (pas de martelage de l'API d'enregistrement WARP).
  */
 public final class WarpAutoRegen {
-    static final int  REPRISES_AVANT_REGEN = 2;
+    static final int  REPRISES_AVANT_REGEN = 3;
     static final long DELAI_MIN_MS = 10 * 60_000L;
 
     private static final AtomicBoolean enCours = new AtomicBoolean(false);

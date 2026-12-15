@@ -7,11 +7,11 @@ public class WarpAutoRegenTest {
     private static final long T = 1_000_000_000L;
     private static final long JAMAIS = Long.MIN_VALUE / 2;
 
-    @Test public void premiereReprise_attend() {
-        assertFalse(WarpAutoRegen.doitRegenerer(true, 1, T, JAMAIS));
+    @Test public void deuxReprises_attendent() {
+        assertFalse(WarpAutoRegen.doitRegenerer(true, 2, T, JAMAIS));
     }
-    @Test public void deuxiemeReprise_regenere() {
-        assertTrue(WarpAutoRegen.doitRegenerer(true, 2, T, JAMAIS));
+    @Test public void troisiemeReprise_regenere() {
+        assertTrue(WarpAutoRegen.doitRegenerer(true, 3, T, JAMAIS));
     }
     @Test public void sansVpn_neFaitRien() {
         assertFalse(WarpAutoRegen.doitRegenerer(false, 10, T, JAMAIS));
