@@ -219,6 +219,8 @@ public class PlayerActivity extends FragmentActivity {
         final long backoffMs = Math.min(8_000L, 1000L * netRetries);   // 1 s… plafonné à 8 s
         final int attempt = netRetries, budget = maxRetries();
         final String urlAtCall = currentUrl;
+        // Reprises en serie = tunnel WARP bride le plus souvent : on le regenere.
+        com.pipsiflix.app.vpn.WarpAutoRegen.surReprise(this, MainActivity.vpn(), attempt);
         Log.i(TAG, "Reprise " + attempt + "/" + budget + " (" + raison + ") "
                  + (live ? "au bord du direct" : "a " + resumeAt + " ms")
                  + " dans " + backoffMs + " ms");

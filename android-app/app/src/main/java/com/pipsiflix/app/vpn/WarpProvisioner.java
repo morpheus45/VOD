@@ -112,6 +112,21 @@ public final class WarpProvisioner {
      */
     public static boolean forget(Context ctx) { return forgetIn(ctx.getFilesDir()); }
 
+    /**
+     * Nouvel enregistrement WARP (nouveau compte). S'il echoue, l'ancien est
+     * remis en place : on ne perd jamais le tunnel existant.
+     */
+    public static VpnServer regenerate(Context ctx) {
+        File cache = new File(ctx.getFilesDir(), CACHE_FILE);
+        String ancien = null;
+        try { if (cache.isFile()) ancien = readFile(cache); } catch (Exception ignored) {}
+        forget(ctx);
+        VpnServer neuf = getOrCreate(ctx);
+        if (neuf != null || ancien == null) return neuf;
+        try { writeFile(cache, ancien); return VpnServers.parse(CACHE_FILE, ancien); }
+        catch (Exception e) { return null; }
+    }
+
     /** Vrai si un enregistrement WARP est deja en cache pour cet appareil. */
     public static boolean hasRegistration(Context ctx) { return hasRegistrationIn(ctx.getFilesDir()); }
 
