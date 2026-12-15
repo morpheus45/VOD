@@ -1,7 +1,7 @@
 {
   "apk_version": 78,
   "apk_url": "https://github.com/morpheus45/VOD/releases/download/v78/PIPSILY.apk",
-  "changes": "Chaînes en direct : fin des coupures « Flux interrompu — reprise (x/40) ». Quand le VPN gratuit se fait brider, l'appli le détecte et régénère le tunnel toute seule.",
+  "changes": "VPN : plus de double tunnel qui faisait couper les chaînes juste après une reconnexion. Garde la régénération automatique du tunnel bridé (v78).",
   "vpn_enabled": true,
   "tizen_version": 1,
   "tizen_url": "https://github.com/morpheus45/VOD/releases/download/tv-v1/PIPSILY-TV-signed.wgt",

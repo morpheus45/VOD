@@ -65,7 +65,12 @@ public final class VpnManager {
 
     private void set(State s) { state = s; for (Listener l : listeners) l.onState(s, current); }
 
-    public void connect(VpnServer s) {
+    // synchronized : deux montees simultanees (ex. regeneration automatique +
+    // relance du tunnel) faisaient monter DEUX interfaces avec la meme cle
+    // (tun0 + tun1, vu sur la TV du salon le 15/12) qui se genaient : poignees
+    // de main perdues, coupures. GoBackend sait relancer proprement un tunnel
+    // deja monte, a condition que les appels arrivent l'un apres l'autre.
+    public synchronized void connect(VpnServer s) {
         current = s; set(State.CONNECTING);
         try {
             Config augmented = ConfigAugmenter.augment(s.config, selfPackage);
@@ -84,9 +89,9 @@ public final class VpnManager {
         connect(f);
     }
 
-    public void switchTo(VpnServer s) { backend.down(); connect(s); }
+    public synchronized void switchTo(VpnServer s) { backend.down(); connect(s); }
 
-    public void disconnect() { backend.down(); current = null; set(State.IDLE); }
+    public synchronized void disconnect() { backend.down(); current = null; set(State.IDLE); }
 
     public void onHealthTick() {
         if (state != State.CONNECTED) return;
