@@ -474,6 +474,7 @@ public class PlayerActivity extends FragmentActivity {
                         Log.i(TAG, "Direct : retard " + player.getCurrentLiveOffset()
                                  + " ms, avance tampon " + (player.getBufferedPosition()
                                  - player.getCurrentPosition()) + " ms");
+                        logReserveDirect();
                     }
                     if (state == Player.STATE_ENDED && currentIdx < epUrls.length - 1) {
                         goEp(currentIdx + 1);
@@ -610,6 +611,26 @@ public class PlayerActivity extends FragmentActivity {
             b.setLiveConfiguration(new MediaItem.LiveConfiguration.Builder()
                     .setTargetOffsetMs(LIVE_OFFSET_MS).build());
         return b.build();
+    }
+    // Mesure (v80) : quelle reserve le serveur IPTV garde-t-il derriere le
+    // direct ? Le 15/12 le lecteur n'avait que 4 a 7 s d'avance ; avant de
+    // regler quoi que ce soit, on releve la fenetre reelle de la playlist.
+    private void logReserveDirect() {
+        try {
+            androidx.media3.common.Timeline.Window w = player.getCurrentTimeline().getWindow(
+                    player.getCurrentMediaItemIndex(), new androidx.media3.common.Timeline.Window());
+            String hls = "";
+            Object man = player.getCurrentManifest();
+            if (man instanceof androidx.media3.exoplayer.hls.HlsManifest) {
+                androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist pl =
+                        ((androidx.media3.exoplayer.hls.HlsManifest) man).mediaPlaylist;
+                hls = ", playlist " + pl.segments.size() + " segments / " + pl.durationUs / 1000
+                    + " ms, segment cible " + pl.targetDurationUs / 1000 + " ms, PDT "
+                    + pl.hasProgramDateTime + ", EXT-X-START " + pl.startOffsetUs;
+            }
+            Log.i(TAG, "Reserve direct : fenetre " + w.getDurationMs() + " ms, depart "
+                    + w.getDefaultPositionMs() + " ms, position " + player.getCurrentPosition() + " ms" + hls);
+        } catch (Throwable t) { Log.w(TAG, "Reserve direct : mesure impossible " + t); }
     }
     private MediaSource buildSourceFor(String url) {
         return isHlsUrl(url)
