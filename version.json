@@ -1,6 +1,6 @@
 {
-  "apk_version": 80,
-  "apk_url": "https://github.com/morpheus45/VOD/releases/download/v80/PIPSILY.apk",
+  "apk_version": 81,
+  "apk_url": "https://github.com/morpheus45/VOD/releases/download/v81/PIPSILY.apk",
   "changes": "Chaînes en direct : la lecture démarre 45 s derrière le direct, pour garder une réserve qui couvre les coupures d'environ 20 s du serveur.",
   "vpn_enabled": true,
   "tizen_version": 1,
