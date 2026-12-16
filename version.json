@@ -1,7 +1,7 @@
 {
   "apk_version": 82,
   "apk_url": "https://github.com/morpheus45/VOD/releases/download/v82/PIPSILY.apk",
-  "changes": "Chaînes en direct : retour au démarrage d'avant (22 s derrière le direct). L'appli mesure aussi la vitesse de téléchargement de chaque morceau du flux, pour viser la vraie cause des coupures.",
+  "changes": "Chaînes en direct : lecture en flux continu (.ts), comme le serveur l'envoie déjà, pour supprimer les coupures toutes les 2 minutes. Retour automatique à l'ancien mode si une chaîne ne passe pas.",
   "vpn_enabled": true,
   "tizen_version": 1,
   "tizen_url": "https://github.com/morpheus45/VOD/releases/download/tv-v1/PIPSILY-TV-signed.wgt",
