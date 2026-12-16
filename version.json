@@ -1,6 +1,6 @@
 {
-  "apk_version": 79,
-  "apk_url": "https://github.com/morpheus45/VOD/releases/download/v79/PIPSILY.apk",
+  "apk_version": 80,
+  "apk_url": "https://github.com/morpheus45/VOD/releases/download/v80/PIPSILY.apk",
   "changes": "Version de mesure : l'appli note la réserve réelle du serveur sur les chaînes en direct, pour régler ensuite le lecteur au plus juste. Rien ne change à l'écran.",
   "vpn_enabled": true,
   "tizen_version": 1,
