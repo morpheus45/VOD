@@ -1,4 +1,10 @@
 #EXTM3U
+#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/olvmCQDMf08abnAB7kWBhZZC8zd.jpg" group-title="FR - ENFANTS",Garfield
+http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58359
+#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/dOnevt0NKilJ66Znlspy2yq14Cy.jpg" group-title="FR - DOCUMENTAIRE",La mort ne dort jamais [VOSTFR]
+http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58358
+#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/hJuKsrigX79HdvkCcRd0oUK0nqN.jpg" group-title="FR - DOCUMENTAIRE",TIMBERLAKE
+http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58357
 #EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/6hzGIQNDh5Iikqcwu5MxNmnLI7E.jpg" group-title="FR - DRAME",Watson
 http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58344
 #EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/mxqhAQrCCtX8KY2zY3crawTAH02.jpg" group-title="FR - ENFANTS",Lana Longuebarbe
@@ -291,8 +297,6 @@ http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&
 http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=57315
 #EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/wVcCvNBRWOrUlkiuV5gvJph1VeO.jpg" group-title="FR - NETFLIX",Niquelao!
 http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=57314
-#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/ax4KpZOjZ59hp6IjYNOfJMAYge0.jpg" group-title="FR - ASIATIQUE",Extraordinary Attorney Minami [VOSTFR]
-http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=57294
 #EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/1cA5ysVK1C4W5KRtxxNkW2zTBqF.jpg" group-title="FR - ASIATIQUE",Hakone Ekiden: Our Story [VOSTFR]
 http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=57293
 #EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/l693WXpW8Zc8RaAovfvBAwNEFSH.jpg" group-title="FR - NETFLIX",Jeunes filles en prison
