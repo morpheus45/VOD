@@ -1,7 +1,7 @@
 {
   "apk_version": 81,
   "apk_url": "https://github.com/morpheus45/VOD/releases/download/v81/PIPSILY.apk",
-  "changes": "Chaînes en direct : la lecture démarre 45 s derrière le direct, pour garder une réserve qui couvre les coupures d'environ 20 s du serveur.",
+  "changes": "Chaînes en direct : retour au démarrage d'avant (22 s derrière le direct). L'appli mesure aussi la vitesse de téléchargement de chaque morceau du flux, pour viser la vraie cause des coupures.",
   "vpn_enabled": true,
   "tizen_version": 1,
   "tizen_url": "https://github.com/morpheus45/VOD/releases/download/tv-v1/PIPSILY-TV-signed.wgt",
