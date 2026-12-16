@@ -604,7 +604,10 @@ public class PlayerActivity extends FragmentActivity {
     // que quelques secondes d'avance. Mesure du 15/12 (TV du salon) : un trou
     // de 5 s dans le VPN suffisait a vider le tampon. On joue 15 s derriere le
     // direct ; media3 borne ce retard a la fenetre que garde le serveur.
-    private static final long LIVE_OFFSET_MS = 15_000L;
+    // Mesure v80 (16/12) : fenetre de 61 s, trous serveur d'environ 20 s.
+    // Sans PROGRAM-DATE-TIME, ce retard ne sert qu'au point de depart (cale
+    // sur le debut d'un segment) : 45 s laisse ~40 s de reserve possible.
+    private static final long LIVE_OFFSET_MS = 45_000L;
     private static MediaItem hlsItem(String url) {
         MediaItem.Builder b = new MediaItem.Builder().setUri(url);
         if (url.toLowerCase().contains("/live/"))
