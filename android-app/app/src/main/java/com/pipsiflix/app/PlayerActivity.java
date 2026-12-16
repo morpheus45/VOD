@@ -76,6 +76,11 @@ public class PlayerActivity extends FragmentActivity {
     private String   seriesTitle     = "";
     private int      currentIdx      = 0;
     private boolean  hlsRetried      = false;
+    // Direct en flux .ts continu (v83) : mesure du 16/12, le serveur envoie
+    // ~70 Mo en continu pour chaque « segment » HLS de 10 s puis coupe au bout
+    // d'environ 2 min -> erreur 1002 toutes les 2 min. Le .ts suit ce que le
+    // serveur fait deja ; retour HLS si le .ts n'a jamais demarre.
+    private boolean  tsActif = true, tsVu = false;
 
     // ── Reprise automatique après coupure réseau ──────────────────────────
     // Un flux IPTV lu sur plusieurs dizaines de minutes voit forcément sa
@@ -382,6 +387,7 @@ public class PlayerActivity extends FragmentActivity {
         }
 
         hlsRetried = false;
+        tsActif = true; tsVu = false;
         netRetries = 0;          // nouveau titre → quota de reprises remis à neuf
 
         if (player == null) {
@@ -488,6 +494,12 @@ public class PlayerActivity extends FragmentActivity {
                                  - player.getCurrentPosition()) + " ms");
                         logReserveDirect();
                     }
+                    if (state == Player.STATE_READY && tsActif && isLiveStream()) tsVu = true;
+                    if (state == Player.STATE_ENDED && tsActif && isLiveStream()) {
+                        Log.i(TAG, "Direct .ts : connexion fermee par le serveur, reconnexion");
+                        relancerDirect();
+                        return;
+                    }
                     if (state == Player.STATE_ENDED && currentIdx < epUrls.length - 1) {
                         goEp(currentIdx + 1);
                     }
@@ -524,6 +536,12 @@ public class PlayerActivity extends FragmentActivity {
                 public void onPlayerError(PlaybackException error) {
                     Log.e(TAG, "ExoPlayer error [" + error.errorCode + "]", error);
                     String curUrl = epUrls[currentIdx];
+                    if (tsActif && !tsVu && isLiveStream()) {
+                        tsActif = false;
+                        Log.w(TAG, "Direct .ts refuse, retour HLS");
+                        relancerDirect();
+                        return;
+                    }
 
                     // ── Direct : le lecteur a pris trop de retard sur la chaine ──
                     // Code 1002, hors de la plage 2000-5999 de isRecoverable : la
@@ -648,7 +666,16 @@ public class PlayerActivity extends FragmentActivity {
                     + w.getDefaultPositionMs() + " ms, position " + player.getCurrentPosition() + " ms" + hls);
         } catch (Throwable t) { Log.w(TAG, "Reserve direct : mesure impossible " + t); }
     }
+    private void relancerDirect() {
+        player.setMediaSource(buildSourceFor(currentUrl));
+        player.setPlayWhenReady(true);
+        player.prepare();
+    }
     private MediaSource buildSourceFor(String url) {
+        if (tsActif && url.toLowerCase().contains("/live/") && url.toLowerCase().endsWith(".m3u8"))
+            return new ProgressiveMediaSource.Factory(buildDsFactory())
+                    .setLoadErrorHandlingPolicy(loadErrorPolicy())
+                    .createMediaSource(MediaItem.fromUri(url.substring(0, url.length() - 5) + ".ts"));
         return isHlsUrl(url)
             ? new HlsMediaSource.Factory(buildDsFactory())
                     .setLoadErrorHandlingPolicy(loadErrorPolicy())
