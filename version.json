@@ -1,7 +1,7 @@
 {
   "apk_version": 80,
   "apk_url": "https://github.com/morpheus45/VOD/releases/download/v80/PIPSILY.apk",
-  "changes": "Version de mesure : l'appli note la réserve réelle du serveur sur les chaînes en direct, pour régler ensuite le lecteur au plus juste. Rien ne change à l'écran.",
+  "changes": "Chaînes en direct : la lecture démarre 45 s derrière le direct, pour garder une réserve qui couvre les coupures d'environ 20 s du serveur.",
   "vpn_enabled": true,
   "tizen_version": 1,
   "tizen_url": "https://github.com/morpheus45/VOD/releases/download/tv-v1/PIPSILY-TV-signed.wgt",
