@@ -461,6 +461,18 @@ public class PlayerActivity extends FragmentActivity {
             playerView.setPlayer(player);
             playerView.setKeepScreenOn(true);
 
+            // Mesure (v82) : chaque segment du direct, temps de telechargement
+            // contre duree de flux. Au-dessus de 100 %, le reseau ne suit pas.
+            player.addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener() {
+                @Override
+                public void onLoadCompleted(EventTime t, androidx.media3.exoplayer.source.LoadEventInfo info,
+                                            androidx.media3.exoplayer.source.MediaLoadData data) {
+                    long dur = data.mediaEndTimeMs - data.mediaStartTimeMs;
+                    if (data.dataType == C.DATA_TYPE_MEDIA && dur > 0 && isLiveStream())
+                        Log.i(TAG, "Segment : " + dur + " ms de flux en " + info.loadDurationMs + " ms ("
+                                + info.loadDurationMs * 100 / dur + " %), " + info.bytesLoaded / 1024 + " Ko");
+                }
+            });
             player.addListener(new Player.Listener() {
                 @Override
                 public void onPlaybackStateChanged(int state) {
@@ -606,8 +618,9 @@ public class PlayerActivity extends FragmentActivity {
     // direct ; media3 borne ce retard a la fenetre que garde le serveur.
     // Mesure v80 (16/12) : fenetre de 61 s, trous serveur d'environ 20 s.
     // Sans PROGRAM-DATE-TIME, ce retard ne sert qu'au point de depart (cale
-    // sur le debut d'un segment) : 45 s laisse ~40 s de reserve possible.
-    private static final long LIVE_OFFSET_MS = 45_000L;
+    // sur le debut d'un segment). 45 s (v81) : le lecteur ne prenait que 5 s
+    // d'avance et sortait de la fenetre plus vite -> retour a 15 s (v82).
+    private static final long LIVE_OFFSET_MS = 15_000L;
     private static MediaItem hlsItem(String url) {
         MediaItem.Builder b = new MediaItem.Builder().setUri(url);
         if (url.toLowerCase().contains("/live/"))

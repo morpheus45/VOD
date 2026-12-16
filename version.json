@@ -1,12 +1,12 @@
 {
-  "apk_version": 80,
-  "apk_url": "https://github.com/morpheus45/VOD/releases/download/v80/PIPSILY.apk",
-  "changes": "Chaînes en direct : la lecture démarre 45 s derrière le direct, pour garder une réserve qui couvre les coupures d'environ 20 s du serveur.",
+  "apk_version": 81,
+  "apk_url": "https://github.com/morpheus45/VOD/releases/download/v81/PIPSILY.apk",
+  "changes": "Chaînes en direct : retour au démarrage d'avant (22 s derrière le direct). L'appli mesure aussi la vitesse de téléchargement de chaque morceau du flux, pour viser la vraie cause des coupures.",
   "vpn_enabled": true,
   "tizen_version": 1,
   "tizen_url": "https://github.com/morpheus45/VOD/releases/download/tv-v1/PIPSILY-TV-signed.wgt",
   "tizen_changes": "Version initiale Samsung TV — Films, Séries, TV en direct",
-  "car_version": 1080,
-  "car_url": "https://github.com/morpheus45/VOD/releases/download/car-v1080/PIPSILY-CAR.apk",
-  "car_changes": "Version de mesure : l'appli note la réserve réelle du serveur sur les chaînes en direct, pour régler ensuite le lecteur au plus juste. Rien ne change à l'écran."
+  "car_version": 1081,
+  "car_url": "https://github.com/morpheus45/VOD/releases/download/car-v1081/PIPSILY-CAR.apk",
+  "car_changes": "Chaînes en direct : la lecture démarre 45 s derrière le direct, pour garder une réserve qui couvre les coupures d'environ 20 s du serveur."
 }
