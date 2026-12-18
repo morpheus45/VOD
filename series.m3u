@@ -1,4 +1,8 @@
 #EXTM3U
+#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/hQQ3kZQxPC7Y2m6jEfDYhoIOgVY.jpg" group-title="FR - ANIME",Dandivine [VOSTFR]
+http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58401
+#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/nyKhYyqk9f5ttGV0qMTPYLeFkyP.jpg" group-title="FR - ANIME",Super Psychic Policeman Chojo
+http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58379
 #EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/olvmCQDMf08abnAB7kWBhZZC8zd.jpg" group-title="FR - ENFANTS",Garfield
 http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58359
 #EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/dOnevt0NKilJ66Znlspy2yq14Cy.jpg" group-title="FR - DOCUMENTAIRE",La mort ne dort jamais [VOSTFR]
