@@ -1212,7 +1212,9 @@ function liveBase(title){
   s=s.replace(/[¹²³⁰-⁹]/g,''); // exposants ¹²³
   s=s.replace(LIVE_QUAL,' ');                // qualite n'importe ou
   s=s.replace(/\s*\([^)]*\)\s*$/,'');        // (...) final
-  s=s.replace(/[\s_\-]+\d+\s*$/,'');         // numero de doublon final
+  // PAS de retrait du chiffre final : il fusionnait FRANCE 2/3/5 avec FRANCE 24
+  // (cle « france ») et BEIN SPORTS 1/2/3 entre elles.
+  s=s.replace(/\s*\[(?:bk|backup)\]\s*/gi,' ');   // flux de secours « [BK] » = variante
   s=s.replace(/\s+/g,' ').trim();
   return s||String(title||'').trim();
 }
@@ -1354,9 +1356,10 @@ function groupLiveItems(items){
       order.push(key);
     }
     const g=groups[key];
-    let q=qualLabel(item.title);
+    let q=qualLabel(String(item.title).replace(/\s*\[(?:bk|backup)\]/gi,''));
     // Deux flux de même qualité dont un seul marqué « ◉ » : on garde les deux.
     if(/◉/.test(item.title)&&g.variants.some(v=>v.qualLabel===q))q+=' ◉';
+    if(/\[(?:bk|backup)\]/i.test(item.title)&&g.variants.some(v=>v.qualLabel===q))q+=' secours';
     if(!g.variants.some(v=>v.qualLabel===q))g.variants.push({...item,title:g.title,qualLabel:q});
     if(item.image&&!g.image)g.image=item.image;
   });
