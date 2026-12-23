@@ -1,4 +1,18 @@
 #EXTM3U
+#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/df8VWEbEmBNmi1XnEnimwGacjCR.jpg" group-title="FR - DRAME",Un œil indiscret
+http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58488
+#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/w3qHWvi6YXK6tcTlL6gm9UX9zez.jpg" group-title="FR - DOCUMENTAIRE",Le Vol des Influenceurs
+http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58486
+#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/4BGGUe7hupVj1M1972LyYzUI6bB.jpg" group-title="FR - ASIATIQUE",Oh My Guard! [VOSTFR]
+http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58485
+#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/xG2uaXJfosfKPUzO3ZkaOgECvYy.jpg" group-title="FR - ANIME",ted: the animated series
+http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58484
+#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/yw0ugC2tlhjTZUAYrsF7W0ZcsW4.jpg" group-title="FR - DRAME",Frisco King
+http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58464
+#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/ldqsRIHnjdCf72TRtXtdlaWlbsI.jpg" group-title="FR - ASIATIQUE",What a Boss Wants [VOSTFR]
+http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58462
+#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/897str3Wa2fi2266zxxoNyVL4FO.jpg" group-title="FR - COMÉDIE",SNL France
+http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58460
 #EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/hQQ3kZQxPC7Y2m6jEfDYhoIOgVY.jpg" group-title="FR - ANIME",Dandivine [VOSTFR]
 http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58401
 #EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/nyKhYyqk9f5ttGV0qMTPYLeFkyP.jpg" group-title="FR - ANIME",Super Psychic Policeman Chojo
