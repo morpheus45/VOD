@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Génère les thèmes dérivés de cosmos.html : nova.html et bobine.html.
+ * Génère les thèmes dérivés de cosmos.html : nova.html, bobine.html,
+ * vertige.html et halo.html.
  *
  * Nova = la logique de Cosmos (navigation télécommande, zones, lecteur,
  * réglages) avec une autre peau : scripts/nova/style.css remplace le grand
@@ -18,11 +19,13 @@ const ROOT = path.join(__dirname, '..');
 const src  = fs.readFileSync(path.join(ROOT, 'cosmos.html'), 'utf8');
 
 // Une entrée par thème généré. `css` : feuilles concaténées dans l'ordre
-// (Bobine s'applique par-dessus Nova).
+// (Bobine s'applique par-dessus Nova). `js` : script propre au thème, ajouté
+// après celui de Cosmos (HALO : boussole et anneaux à la place de l'accueil).
 const THEMES = [
   { id: 'nova',  label: 'Nova',  title: 'PIPSILY Nova',  splash: '#070a12', css: ['nova/style.css'] },
   { id: 'bobine', label: 'Bobine', title: 'PIPSILY Bobine', splash: '#050403', css: ['nova/style.css', 'bobine/style.css'] },
   { id: 'vertige', label: 'Vertige', title: 'PIPSILY Vertige', splash: '#04050a', css: ['nova/style.css', 'vertige/style.css'], liveHero: true },
+  { id: 'halo', label: 'HALO', title: 'PIPSILY HALO', splash: '#070a12', css: ['nova/style.css', 'halo/style.css'], js: 'halo/halo.js' },
 ];
 
 for (const T of THEMES) {
@@ -52,7 +55,10 @@ for (const T of THEMES) {
   sub('<div id="voice-label">COSMOS · VOICE</div>', '<div id="voice-label">' + T.label.toUpperCase() + ' · VOICE</div>');
   sub('background:#060b16;display:flex;', 'background:' + T.splash + ';display:flex;');
   sub('<!DOCTYPE html>\n<html lang="fr">\n<head>',
-      '<!DOCTYPE html>\n<!-- FICHIER GÉNÉRÉ par scripts/build-nova.js depuis cosmos.html — ne pas éditer à la main,\n     modifier cosmos.html (logique) ou scripts/' + T.id + '/style.css (visuel) puis relancer le script. -->\n<html lang="fr">\n<head>');
+      '<!DOCTYPE html>\n<!-- FICHIER GÉNÉRÉ par scripts/build-nova.js depuis cosmos.html — ne pas éditer à la main,\n     modifier cosmos.html (logique) ou scripts/' + T.id + '/style.css (visuel)' + (T.js ? ' ou scripts/' + T.js + ' (navigation)' : '') + ' puis relancer le script. -->\n<html lang="fr">\n<head>');
+
+  // 3. Script propre au thème, dans sa propre balise après celle de Cosmos
+  if (T.js) sub('</script>\n</body>', '</script>\n<script>\n' + fs.readFileSync(path.join(__dirname, T.js), 'utf8').trim() + '\n</script>\n</body>');
 
   fs.writeFileSync(path.join(ROOT, T.id + '.html'), out);
   console.log(`${T.id}.html écrit : ${out.split('\n').length} lignes (cosmos.html : ${src.split('\n').length})`);

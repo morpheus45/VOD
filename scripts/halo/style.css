@@ -1,0 +1,141 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   PIPSILY — thème HALO (TV, télécommande) : boussole + anneaux 3D
+   S'applique PAR-DESSUS Nova (mêmes couleurs, mêmes fiches, mêmes fenêtres).
+   L'accueil et les rayons de Nova sont remplacés par le calque #halo, dessiné
+   par scripts/halo/halo.js. Tout ce qui masque ou retouche Nova est sous
+   html.halo-on, classe posée par ce script une fois démarré : s'il ne démarre
+   pas, ou s'il tombe en panne, la page reste Nova, entièrement utilisable.
+   Repère du calque : 1280×720, agrandi ×1,5 pour remplir #app (1920×1080).
+   ═══════════════════════════════════════════════════════════════════════ */
+html.halo-on #home-view,html.halo-on #nav-search-outer,html.halo-on #nav-items,html.halo-on #nav-right{display:none!important}
+html.halo-on .nav-logo,html.halo-on .nav-logo svg{height:72px}
+/* Le fond de Nova prend la taille de la fenêtre AVANT d'être mis à l'échelle comme #app : sur un écran déclaré en
+   960×540 (Freebox) il ne couvrait qu'un quart de l'image, ce que le calque transparent de HALO laissait voir. */
+html.halo-on #bg{right:auto;bottom:auto;width:1920px;height:1080px}
+
+#halo{position:absolute;left:0;top:0;width:1280px;height:720px;transform:scale(1.5);transform-origin:0 0;z-index:16;overflow:hidden}
+#halo::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(58% 62% at 50% 56%,rgba(var(--accent-rgb),.1),transparent 72%)}
+#halo small,#h-top,#h-bar,#h-tag{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+
+/* Ciel (étoiles semées par le script) : les lointaines sont fixes, les proches dérivent lentement. Une seule surface
+   animée, taillée au plus juste autour de l'écran incliné : la mémoire graphique d'un boîtier TV est comptée. */
+.h-sky{position:absolute;inset:-100px -60px;transform:rotate(-9deg);pointer-events:none}
+.h-sky i{position:absolute;inset:0;opacity:.8}
+.h-sky i+i{bottom:-500px;opacity:1;will-change:transform;animation:hSky 130s linear infinite}
+@keyframes hSky{to{transform:translateY(-500px)}}
+
+/* Haut (fil d'Ariane, heure) et bas (Retour, aide) */
+#h-top{position:absolute;left:214px;right:40px;top:12px;height:48px;display:flex;align-items:center;justify-content:space-between;font-size:13px}
+#h-clock{color:var(--text)}
+#h-bar{position:absolute;left:40px;right:40px;bottom:22px;height:44px;display:flex;align-items:center;gap:18px;font-size:12px;letter-spacing:.1em}
+#h-back{flex:none;height:44px;padding:0 18px;display:flex;align-items:center;border-radius:22px;cursor:pointer;
+  border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:var(--text)}
+@media (hover:none) and (pointer:coarse){#h-back{display:none}}   /* écran tactile : le bouton Retour rond de Nova est déjà à cet endroit */
+
+/* Écrans : plonger (h-in), remonter (h-out), changer d'orbite (h-up / h-dn) */
+#h-home,#h-ring{position:absolute;inset:0}
+.h-in{animation:hIn .5s cubic-bezier(.2,.8,.2,1)}
+.h-out{animation:hOut .5s cubic-bezier(.2,.8,.2,1)}
+.h-up{animation:hUp .4s ease-out}
+.h-dn{animation:hDn .4s ease-out}
+@keyframes hIn{from{opacity:0;transform:scale(.55)}}
+@keyframes hOut{from{opacity:0;transform:scale(1.6)}}
+@keyframes hUp{from{opacity:0;transform:translateY(-70px)}}
+@keyframes hDn{from{opacity:0;transform:translateY(70px)}}
+
+/* ─── ACCUEIL : la boussole ──────────────────────────────────────────── */
+.h-c{position:absolute;left:640px;top:370px;width:var(--s);height:var(--s);margin:calc(var(--s)/-2) 0 0 calc(var(--s)/-2);
+  border-radius:50%;border:1px solid rgba(var(--accent-rgb),.12);pointer-events:none}
+.h-c.d{border:1px dashed rgba(var(--accent-rgb),.2)}
+.h-pulse{position:absolute;left:540px;top:270px;width:200px;height:200px;border-radius:50%;border:1px solid var(--accent);
+  opacity:.6;pointer-events:none;animation:hPulse 3.2s ease-in-out infinite}
+@keyframes hPulse{50%{transform:scale(1.09);opacity:.3}}
+#h-needle{position:absolute;left:640px;top:370px;width:0;height:0;pointer-events:none;
+  transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .25s}
+#h-needle b{position:absolute;left:-7px;top:-124px;width:14px;height:14px;border-radius:50%;background:var(--accent)}
+#halo svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.h-orb{position:absolute;left:550px;top:280px;width:180px;height:180px;border-radius:50%;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  background:radial-gradient(ellipse at 38% 30%,#7f8cff,#5b3fd4 52%,#1d1650);border:1px solid rgba(255,255,255,.18);
+  box-shadow:0 0 70px rgba(155,92,246,.5),0 0 140px rgba(34,211,238,.18);transition:box-shadow .25s}
+.h-orb.on{border:3px solid #fff;box-shadow:0 0 0 7px rgba(var(--accent-rgb),.35),0 0 28px 4px rgba(var(--accent-rgb),.45),0 0 70px rgba(155,92,246,.5),0 0 140px rgba(34,211,238,.18)}
+.h-orb b{font-size:19px;font-weight:700}
+#halo .h-orb small{color:rgba(255,255,255,.8);letter-spacing:.12em}
+.h-p,.h-k{position:absolute;display:flex;align-items:center;cursor:pointer;
+  border:1px solid rgba(255,255,255,.14);background:rgba(14,19,34,.72);
+  transition:transform .25s,background-color .25s,border-color .25s,box-shadow .25s}
+.h-p{width:250px;height:92px;padding:0 22px;gap:16px;border-radius:46px}
+.h-p b{display:block;font-size:22px;font-weight:700;white-space:nowrap}
+#halo .h-p small{display:block;margin-top:3px;letter-spacing:.06em;white-space:nowrap}
+.h-k{width:150px;height:48px;justify-content:center;border-radius:24px;font-size:15px;font-weight:600}
+.h-k.vpn{color:#5ff0b4}
+.h-p.on,.h-k.on{background:#fff;border-color:#fff;color:#0a0d18;transform:scale(1.1);
+  box-shadow:0 0 0 7px rgba(var(--accent-rgb),.35),0 0 28px 4px rgba(var(--accent-rgb),.45)}
+#halo .h-p.on small{color:rgba(10,13,24,.66)}
+
+/* ─── ANNEAU : orbites à gauche, 14 emplacements en cercle ───────────── */
+#h-orbs{position:absolute;left:40px;top:112px;width:220px;display:flex;flex-direction:column;gap:6px}
+#halo #h-orbs small{margin-bottom:8px;letter-spacing:.16em}
+#halo #h-orbs small:last-child{margin:6px 0 0 18px}
+.h-o{height:44px;line-height:44px;padding:0 18px;border-radius:22px;font-size:16px;color:var(--dim);cursor:pointer;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background-color .2s}
+.h-o.on{background:linear-gradient(135deg,var(--g1),var(--g2));color:#fff;font-size:19px;font-weight:700}
+.h-glow{position:absolute;left:400px;top:94px;width:520px;height:470px;pointer-events:none;
+  background:radial-gradient(closest-side,rgba(var(--accent-rgb),.12),transparent)}
+#h-stage{position:absolute;left:270px;top:84px;width:780px;height:400px;perspective:1200px;perspective-origin:50% 42%}
+.h-tilt{position:absolute;left:390px;top:136px;width:0;height:0;transform-style:preserve-3d;transform:translateZ(-500px) rotateX(-11deg)}
+#h-rotor{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d;transition:transform .55s cubic-bezier(.2,.8,.2,1)}
+.h-fl{position:absolute;left:-536px;top:-536px;width:1072px;height:1072px;border-radius:50%;pointer-events:none;
+  border:2px dashed rgba(var(--accent-rgb),.34);transform:translateY(146px) rotateX(90deg);
+  background:radial-gradient(closest-side,transparent calc(82.4% - 1.5px),rgba(var(--accent-rgb),.2) calc(82.4% - 1px),rgba(var(--accent-rgb),.2) 82.4%,transparent calc(82.4% + .5px))}
+.h-s{position:absolute;left:-92px;top:-131px;width:184px;height:262px;border-radius:14px;overflow:hidden;cursor:pointer;
+  border:1px solid rgba(255,255,255,.2);background:#0e1322;
+  transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .45s}
+.h-s.front{border:2px solid #fff}
+.h-s.far{pointer-events:none;border-color:rgba(var(--accent-rgb),.45);
+  background:linear-gradient(160deg,rgba(var(--accent-rgb),.16),rgba(var(--accent-rgb),.03))}
+.h-s.off{opacity:0;pointer-events:none}
+.h-s img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.h-s.live img,.h-s.app img{object-fit:contain;padding:26px 20px 70px}
+.h-s.noimg{background:linear-gradient(160deg,#27306a,#121829)}
+.h-s.noimg img{display:none}
+.h-s.noimg::before{content:attr(data-i);position:absolute;left:14px;top:8px;font-size:92px;font-weight:700;line-height:1;color:rgba(255,255,255,.26)}
+.h-sh{position:absolute;inset:0;background:#070a12;opacity:var(--sh,0);pointer-events:none;transition:opacity .45s}
+.h-n{display:none;position:absolute;left:0;right:0;bottom:0;padding:44px 14px 14px;font-size:15px;font-weight:700;line-height:1.2;
+  background:linear-gradient(rgba(7,10,18,0),rgba(7,10,18,.92))}
+.h-s.noimg .h-n,.h-s.live .h-n,.h-s.app .h-n{display:block}
+.h-q{position:absolute;right:10px;top:10px;padding:2px 6px;border-radius:6px;background:rgba(7,10,18,.78);font-size:10px;font-weight:700;letter-spacing:.1em}
+.h-q.k4{background:linear-gradient(135deg,#ffd166,#ff9f43);color:#1a1000}
+.h-pg{position:absolute;left:10px;right:10px;bottom:8px;height:4px;border-radius:2px;background:rgba(255,255,255,.22)}
+.h-pg i{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,var(--g2),var(--g3))}
+.h-all{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:17px;font-weight:700;text-align:center}
+.h-all b{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;
+  background:linear-gradient(135deg,var(--g1),var(--g2))}
+#h-info{position:absolute;left:270px;top:494px;width:780px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+#h-tag{display:flex;align-items:center;gap:10px;font-size:12px;letter-spacing:.16em;color:var(--accent)}
+#h-tag.lv{color:#ff5577}
+#h-tt{font-size:30px;font-weight:700;line-height:33px;max-height:66px;overflow:hidden}
+#h-sub{font-size:15px;color:var(--dim)}
+#h-plot{font-size:14px;line-height:20px;max-height:40px;overflow:hidden;max-width:720px;color:rgba(244,246,251,.72)}
+.h-eq{display:flex;align-items:flex-end;gap:2px;height:12px}
+.h-eq i{width:3px;height:12px;background:#ff5577;transform-origin:bottom;animation:hEq .7s ease-in-out infinite alternate}
+.h-eq i:nth-child(2){animation-delay:-.3s}
+.h-eq i:nth-child(3){animation-delay:-.55s}
+@keyframes hEq{to{transform:scaleY(.25)}}
+
+/* ─── FICHE D'UNE CHAÎNE : logo entier, programme sous les boutons ───── */
+#panel.h-live .panel-plot{display:none}
+#panel.h-live .panel-poster{width:400px;height:225px;object-fit:contain;padding:34px}
+#h-epg{margin-top:30px;max-width:900px}
+#h-epg .e-k{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;font-weight:700;letter-spacing:.14em;color:var(--dim)}
+#h-epg .e-now{margin-bottom:20px;padding:20px 26px 22px;border-radius:20px;border:1px solid var(--line);background:var(--surface)}
+#h-epg .e-now b{color:#ff5577}
+#h-epg .e-t{margin-top:8px;font-size:32px;font-weight:700;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#h-epg .e-l{margin-top:16px;display:flex;align-items:center;gap:20px;font-size:15px;font-weight:600;letter-spacing:.08em;color:var(--dim)}
+#h-epg .e-l>i{flex:1;height:8px;border-radius:4px;overflow:hidden;background:rgba(255,255,255,.12)}
+#h-epg .e-l>i>i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--g2),var(--g3));transition:width 1s linear}
+#h-epg .e-r{display:flex;align-items:baseline;gap:22px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:22px}
+#h-epg .e-r b{flex:none;width:80px;font-weight:600;color:var(--accent2)}
+#h-epg .e-r span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#h-epg .e-r small{flex:none;font-size:15px;color:var(--dim)}
