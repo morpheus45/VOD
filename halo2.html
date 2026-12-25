@@ -501,27 +501,35 @@ html,body{
    démarre pas, ou s'il tombe en panne, la page reste Nova, entièrement
    utilisable.
    Repère du calque : 1280×720, agrandi ×1,5 pour remplir #app (1920×1080).
-   Seuls transform et opacity sont animés (les seuls que le boîtier TV anime
-   sans redessiner).
+   Fluidité, trois règles : seuls transform et opacity sont animés (le boîtier
+   les anime sans rien redessiner) ; aucune pièce n'est imbriquée dans un
+   espace 3D commun (preserve-3d), chacune porte sa transformation complète
+   et se pose directement à l'écran ; rien n'est repeint pendant un mouvement.
    ═══════════════════════════════════════════════════════════════════════ */
 html.halo2-on #home-view,html.halo2-on #nav-search-outer,html.halo2-on #nav-items,html.halo2-on #nav-right{display:none!important}
 html.halo2-on .nav-logo,html.halo2-on .nav-logo svg{height:72px}
 html.halo2-on #bg{right:auto;bottom:auto;width:1920px;height:1080px}
+html.h2-front #bg{display:none}                 /* le calque du thème couvre tout l'écran : le fond de Nova, caché dessous, n'a plus à être dessiné */
 
-#h2{position:absolute;left:0;top:0;width:1280px;height:720px;transform:scale(1.5);transform-origin:0 0;z-index:16;overflow:hidden;
-  background:radial-gradient(ellipse 46% 42% at 76% 28%,rgba(91,127,240,.17),transparent 70%),radial-gradient(ellipse 70% 55% at 6% 96%,rgba(155,92,246,.12),transparent 60%),
-    radial-gradient(ellipse 40% 36% at 100% 100%,rgba(34,211,238,.09),transparent 70%),linear-gradient(180deg,#0a0e1a,#070a12 60%,#05070e)}
-/* La teinte du ciel suit l'heure : plus chaude le matin et le soir, plus froide la nuit */
-#h2::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 2s;
+#h2{position:absolute;left:0;top:0;width:1280px;height:720px;transform:scale(1.5);transform-origin:0 0;z-index:16;overflow:hidden;background:#070a12}
+/* Ciel animé : la toile #h2-gl, opaque, dessine elle-même tout le fond (dégradés, étoiles, cercles de la boussole) ; sous elle, un simple aplat.
+   Ciel fixe (.h2-lite : boîtier trop juste, ou réglage « Effets : légers ») ou pas de moteur 3D (.nogl) : la toile est retirée et le fond du calque
+   porte les mêmes dégradés, avec l'image des étoiles (--sky, posée par le script) fondue dedans. Plus rien n'est alors dessiné au repos. */
+#h2.h2-lite,#h2.nogl{background:var(--sky,none) 0 0/100% 100% no-repeat,
+    radial-gradient(ellipse 46% 42% at 76% 28%,rgba(91,127,240,.17),transparent 70%),radial-gradient(ellipse 70% 55% at 6% 96%,rgba(155,92,246,.12),transparent 60%),
+    radial-gradient(ellipse 40% 36% at 100% 100%,rgba(34,211,238,.09),transparent 70%),linear-gradient(180deg,#0a0e1a,#070a12 60%,#05070e) #070a12;
+  background-blend-mode:screen,normal,normal,normal,normal}
+/* La teinte du ciel suit l'heure : plus chaude le matin et le soir (ciel animé : la toile la dessine elle-même, voir back() dans le script) */
+#h2.h2-lite::before,#h2.nogl::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 2s;
   background:radial-gradient(ellipse 60% 50% at 20% 0%,rgba(255,170,90,.16),transparent 70%)}
 #h2[data-t="matin"]::before{opacity:.8}
 #h2[data-t="soir"]::before{opacity:1;background:radial-gradient(ellipse 60% 50% at 85% 0%,rgba(255,110,140,.15),transparent 70%)}
 #h2 small,#h2-top,#h2-bar,#u-tag,#h2-depth{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
 #h2 svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #h2-gl,.h2-stars{position:absolute;left:0;top:0;width:1280px;height:720px;pointer-events:none}
-.h2-stars{display:none;opacity:.8}
+.h2-stars{display:none;opacity:.8}                 /* étoiles de secours, semées par le script : seulement sans moteur 3D */
 #h2.nogl .h2-stars{display:block}
-#h2.nogl #h2-gl{display:none}
+#h2.nogl #h2-gl,#h2.h2-lite #h2-gl{display:none}
 
 /* Haut (thème, fil d'Ariane, heure), profondeur à droite, bas (Retour, aide, son) */
 #h2-top{position:absolute;left:214px;right:40px;top:12px;height:48px;display:flex;align-items:center;gap:16px;font-size:13px;z-index:5}
@@ -537,90 +545,104 @@ html.halo2-on #bg{right:auto;bottom:auto;width:1920px;height:1080px}
 #h2-snd{margin-left:auto}
 @media (hover:none) and (pointer:coarse){#h2-back{display:none}}   /* écran tactile : le bouton Retour rond de Nova est déjà à cet endroit */
 
-/* Écrans : plonger (l'ancien nous traverse, le nouveau arrive du fond) et remonter (l'inverse) */
+/* Écrans : plonger (l'accueil nous traverse, la tour sort du portail visé) et remonter (l'inverse). Seule la taille de l'écran est animée, et
+   les pièces de l'accueil s'effacent une à une : effacer un écran d'un bloc obligerait le boîtier à le redessiner à part à chaque image. */
 .h2-scr{position:absolute;inset:0}
-.z-in{animation:h2ZIn .52s cubic-bezier(.25,.6,.3,1)}
-.z-out{animation:h2ZOut .44s cubic-bezier(.4,0,1,1) forwards;pointer-events:none}
-.b-in{animation:h2BIn .52s cubic-bezier(.25,.6,.3,1)}
-.b-out{animation:h2BOut .44s cubic-bezier(.4,0,1,1) forwards;pointer-events:none}
-@keyframes h2ZIn{from{opacity:0;transform:scale(.4)}22%{opacity:0;transform:scale(.55)}to{opacity:1;transform:scale(1)}}
-@keyframes h2ZOut{from{opacity:1;transform:scale(1)}62%{opacity:0;transform:scale(2.3)}to{opacity:0;transform:scale(3)}}
-@keyframes h2BIn{from{opacity:0;transform:scale(2.6)}22%{opacity:0;transform:scale(2.1)}to{opacity:1;transform:scale(1)}}
-@keyframes h2BOut{from{opacity:1;transform:scale(1)}62%{opacity:0;transform:scale(.55)}to{opacity:0;transform:scale(.4)}}
+.z-in{animation:h2UIn .52s cubic-bezier(.25,.6,.3,1)}
+.b-out{animation:h2UOut .44s cubic-bezier(.4,0,1,1) forwards;pointer-events:none}
+.z-out{animation:h2HOut .44s cubic-bezier(.4,0,1,1) forwards;pointer-events:none}
+.b-in{animation:h2HIn .52s cubic-bezier(.25,.6,.3,1)}
+.z-out .hm-stage>:not(.hm-c):not(.hm-pulse){animation:h2FOut .44s cubic-bezier(.4,0,1,1) forwards}
+.b-in .hm-stage>:not(.hm-c):not(.hm-pulse){animation:h2FIn .52s cubic-bezier(.25,.6,.3,1)}
+/* Les bandes sombres du haut et du bas de la tour ne se voient que lorsqu'elle remplit l'écran : petite, elles dessineraient un rectangle */
+.z-in .u-veil{animation:h2FIn .52s cubic-bezier(.25,.6,.3,1)}
+.b-out .u-veil{animation:h2FOut .44s cubic-bezier(.4,0,1,1) forwards}
+@keyframes h2UIn{from{transform:scale(.04)}}
+@keyframes h2UOut{to{transform:scale(0)}}            /* jusqu'à rien : elle reste posée là un instant avant d'être rangée */
+@keyframes h2HOut{to{transform:scale(3)}}
+@keyframes h2HIn{from{transform:scale(2.6)}}
+@keyframes h2FOut{62%,to{opacity:0}}
+@keyframes h2FIn{from,22%{opacity:0}}
 .now,.now *{transition:none!important}
 
 /* ─── ACCUEIL : la boussole en relief ────────────────────────────────── */
-/* Un plateau en perspective qui penche vers le portail visé ; cercles, portails et orbe sont à des profondeurs différentes. */
-.hm-stage{position:absolute;inset:0;perspective:1100px;perspective-origin:640px 372px}
-.hm-plate{position:absolute;left:640px;top:372px;width:0;height:0;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
-.hm-c{position:absolute;left:calc(var(--s)/-2);top:calc(var(--s)/-2);width:var(--s);height:var(--s);border-radius:50%;pointer-events:none;
-  border:1px solid rgba(var(--accent-rgb),.16);transform:translateZ(var(--z))}
-.hm-c.d{border:1px dashed rgba(var(--accent-rgb),.3);animation:h2Spin 180s linear infinite}
-@keyframes h2Spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
-.hm-pulse{position:absolute;left:-100px;top:-100px;width:200px;height:200px;border-radius:50%;border:1px solid var(--accent);
-  opacity:.6;pointer-events:none;animation:h2Pulse 3.2s ease-in-out infinite}
-@keyframes h2Pulse{from,to{transform:translateZ(64px)}50%{transform:translateZ(64px) scale(1.09);opacity:.3}}
-#hm-needle{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .25s}
+/* Un plateau vu en perspective, qui penche vers le portail visé (--rx, --ry) ; portails, touches et orbe sont à des profondeurs différentes (--z).
+   Chaque pièce est centrée sur le milieu du plateau, puis posée par sa propre transformation : perspective, penché, place, profondeur. */
+.hm-stage{position:absolute;left:640px;top:372px;width:0;height:0;--rx:0deg;--ry:0deg}
+.hm-stage>*{position:absolute}
+.hm-p,.hm-k,.hm-orb,#hm-needle{will-change:transform;transition:transform .45s cubic-bezier(.2,.8,.2,1);
+  transform:perspective(1100px) rotateX(var(--rx)) rotateY(var(--ry)) translate3d(var(--x,0px),var(--y,0px),var(--z,0px)) rotate(var(--na,0deg))}
+/* Les cercles de la boussole. Ciel animé : c'est la toile du ciel qui les dessine (ils penchent, battent et plongent avec le plateau, sans calque
+   à eux). Ciel fixe ou pas de moteur 3D : les voici, à plat et immobiles, fondus dans l'image de fond (--f : leur taille vue en perspective). */
+.hm-c,.hm-pulse{display:none;border-radius:50%;pointer-events:none;transform:scale(var(--f,1))}
+#h2.h2-lite .hm-c,#h2.h2-lite .hm-pulse,#h2.nogl .hm-c,#h2.nogl .hm-pulse{display:block}
+.hm-c{left:calc(var(--s)/-2);top:calc(var(--s)/-2);width:var(--s);height:var(--s);border:1px solid rgba(var(--accent-rgb),.16)}
+.hm-c.d{border:1px dashed rgba(var(--accent-rgb),.3)}
+.hm-pulse{left:-100px;top:-100px;width:200px;height:200px;--f:1.062;border:1px solid var(--accent);opacity:.6}
+#hm-needle{left:0;top:0;width:0;height:0;--z:46px;pointer-events:none;transition:transform .45s cubic-bezier(.2,.8,.2,1),opacity .25s}
 #hm-needle b{position:absolute;left:-7px;top:-124px;width:14px;height:14px;border-radius:50%;background:var(--accent);box-shadow:0 0 14px 2px rgba(var(--accent-rgb),.8)}
-.hm-orb{position:absolute;left:-90px;top:-90px;width:180px;height:180px;border-radius:50%;cursor:pointer;
+.hm-orb{left:-90px;top:-90px;width:180px;height:180px;--z:70px;border-radius:50%;cursor:pointer;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
   background:radial-gradient(ellipse at 38% 30%,#7f8cff,#5b3fd4 52%,#1d1650);border:1px solid rgba(255,255,255,.18);
-  box-shadow:0 0 70px rgba(155,92,246,.5),0 0 140px rgba(34,211,238,.18);transform:translateZ(70px);
-  transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
-.hm-orb.on{border:3px solid #fff;transform:translateZ(140px);
-  box-shadow:0 0 0 7px rgba(var(--accent-rgb),.35),0 0 28px 4px rgba(var(--accent-rgb),.45),0 0 70px rgba(155,92,246,.5),0 0 140px rgba(34,211,238,.18)}
+  box-shadow:0 0 60px rgba(155,92,246,.5),0 0 90px rgba(34,211,238,.2)}
+.hm-orb.on{--z:140px;border:3px solid #fff;
+  box-shadow:0 0 0 7px rgba(var(--accent-rgb),.35),0 0 28px 4px rgba(var(--accent-rgb),.45),0 0 60px rgba(155,92,246,.5),0 0 90px rgba(34,211,238,.2)}
 .hm-orb b{font-size:19px;font-weight:700}
 #h2 .hm-orb small{color:rgba(255,255,255,.8);letter-spacing:.12em}
-.hm-p,.hm-k{position:absolute;display:flex;align-items:center;cursor:pointer;transform-style:preserve-3d;
-  border:1px solid rgba(255,255,255,.16);background:rgba(14,19,34,.8);
-  transition:transform .35s cubic-bezier(.2,.8,.2,1),background-color .25s,border-color .25s,box-shadow .25s}
-.hm-p{left:calc(var(--x) - 160px);top:calc(var(--y) - 52px);width:320px;height:104px;padding:0 20px;gap:14px;border-radius:52px;transform:translateZ(30px)}
+.hm-p,.hm-k{display:flex;align-items:center;cursor:pointer;border:1px solid rgba(255,255,255,.16);background:rgba(14,19,34,.8)}
+.hm-p{left:-160px;top:-52px;width:320px;height:104px;--z:30px;padding:0 20px;gap:14px;border-radius:52px}
 .hm-p b{display:block;font-size:21px;font-weight:700;white-space:nowrap}
 #h2 .hm-p small{display:block;margin-top:3px;letter-spacing:.06em;white-space:nowrap}
-.hm-k{left:calc(var(--x) - 84px);top:calc(var(--y) - 25px);width:168px;height:50px;justify-content:center;border-radius:25px;font-size:15px;font-weight:600;transform:translateZ(-50px)}
+.hm-k{left:-84px;top:-25px;width:168px;height:50px;--z:-50px;justify-content:center;border-radius:25px;font-size:15px;font-weight:600}
 .hm-k.vpn{color:#5ff0b4}
+/* La pièce visée s'allume d'un coup (un seul dessin) et avance vers nous en glissant */
 .hm-p.on,.hm-k.on{background:#fff;border-color:#fff;color:#0a0d18;
   box-shadow:0 0 0 7px rgba(var(--accent-rgb),.35),0 0 30px 6px rgba(var(--accent-rgb),.5)}
-.hm-p.on{transform:translateZ(150px)}
-.hm-k.on{transform:translateZ(110px)}
+.hm-p.on{--z:150px}
+.hm-k.on{--z:110px}
 #h2 .hm-p.on small{color:rgba(10,13,24,.66)}
-/* Trois vraies affiches du rayon dépassent du portail, décollées en profondeur ; elles s'écartent quand on le vise */
-.hm-fan{position:absolute;right:20px;top:17px;width:88px;height:70px;transform-style:preserve-3d;pointer-events:none}
+/* Trois vraies affiches du rayon dépassent du portail, en éventail ; elles s'écartent et grossissent quand on le vise */
+.hm-fan{position:absolute;right:20px;top:17px;width:88px;height:70px;pointer-events:none}
 .hm-fan img{position:absolute;top:0;width:47px;height:70px;border-radius:6px;object-fit:cover;background:#0e1322;
   border:1px solid rgba(255,255,255,.4);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
-.hm-fan img:nth-child(1){left:0;transform:translateZ(14px) rotate(-7deg)}
-.hm-fan img:nth-child(2){left:20px;transform:translateZ(30px)}
-.hm-fan img:nth-child(3){left:40px;transform:translateZ(46px) rotate(7deg)}
-.hm-p.on .hm-fan img:nth-child(1){transform:translateZ(30px) translateX(-12px) rotate(-12deg)}
-.hm-p.on .hm-fan img:nth-child(2){transform:translateZ(60px) translateY(-6px)}
-.hm-p.on .hm-fan img:nth-child(3){transform:translateZ(90px) translateX(12px) rotate(12deg)}
+.hm-fan img:nth-child(1){left:0;transform:translate(0,0) scale(1.01) rotate(-7deg)}
+.hm-fan img:nth-child(2){left:20px;transform:translate(0,0) scale(1.03) rotate(0deg)}
+.hm-fan img:nth-child(3){left:40px;transform:translate(0,0) scale(1.045) rotate(7deg)}
+.hm-p.on .hm-fan img:nth-child(1){transform:translate(-12px,0) scale(1.03) rotate(-12deg)}
+.hm-p.on .hm-fan img:nth-child(2){transform:translate(0,-6px) scale(1.07) rotate(0deg)}
+.hm-p.on .hm-fan img:nth-child(3){transform:translate(12px,0) scale(1.1) rotate(12deg)}
 .hm-p[data-c="1"] .hm-fan img{object-fit:contain;padding:5px}
 
 /* ─── UNIVERS : la tour d'anneaux ────────────────────────────────────── */
-/* Trois anneaux de 14 emplacements empilés dans le même espace 3D ; la tour monte et descend d'un étage (#u-lift). */
-#u-stage{position:absolute;left:280px;top:60px;width:880px;height:620px;perspective:1200px;perspective-origin:50% 36%}
-.u-tilt{position:absolute;left:440px;top:200px;width:0;height:0;transform-style:preserve-3d;transform:translateZ(-500px) rotateX(-11deg)}
-#u-lift,.u-ring,.u-rot{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}
-#u-lift{transition:transform .6s cubic-bezier(.2,.8,.2,1)}
-.u-rot{transition:transform .55s cubic-bezier(.2,.8,.2,1)}
-.u-fl{position:absolute;left:-536px;top:-536px;width:1072px;height:1072px;border-radius:50%;pointer-events:none;
-  border:2px dashed rgba(var(--accent-rgb),.16);transform:translateY(146px) rotateX(90deg)}
-.u-ring.cur .u-fl{border-color:rgba(var(--accent-rgb),.4);
-  background:radial-gradient(closest-side,rgba(var(--accent-rgb),.1) 40%,transparent 62%,transparent calc(82.4% - 1.5px),rgba(var(--accent-rgb),.22) calc(82.4% - 1px),rgba(var(--accent-rgb),.22) 82.4%,transparent calc(82.4% + .5px))}
-.u-s{position:absolute;left:-92px;top:-131px;width:184px;height:262px;border-radius:14px;overflow:hidden;cursor:pointer;
-  border:1px solid rgba(255,255,255,.2);background:#0e1322;
+/* Trois anneaux de 14 emplacements empilés. #u-stage est le centre de l'anneau actif ; chaque carte, chaque sol et le cadre de la carte de face
+   reçoivent du script leur transformation complète (perspective, inclinaison de la tour, étage, tour d'anneau) : voir put() dans halo2.js.
+   Sans espace 3D commun, l'ordre de dessin est donné par z-index : sols, cartes du fond, cartes de face, cadre. */
+#u-stage{position:absolute;left:720px;top:260px;width:0;height:0;z-index:0}
+.u-ring{position:absolute;left:0;top:0;width:0;height:0}
+/* Le sol de l'anneau actif (une toile dessinée une fois par le script) ; celui des étages voisins s'efface.
+   overflow:visible : une toile rogne d'office son dessin, et rogner un élément incliné coûte un dessin intermédiaire à chaque image */
+.u-fl{position:absolute;left:-536px;top:-536px;width:1072px;height:1072px;pointer-events:none;z-index:-1;opacity:0;overflow:visible;
   transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .45s}
-.fast .u-rot,.fast .u-s{transition-duration:.18s;transition-timing-function:linear}
-.u-s.front{border:2px solid #fff;box-shadow:0 0 0 5px rgba(var(--accent-rgb),.35),0 0 36px 6px rgba(var(--accent-rgb),.5)}
+.u-ring.cur .u-fl{opacity:1}
+/* Une carte ne rogne pas son contenu (image, ombre et nom portent eux-mêmes les coins arrondis) : rogner une carte tournée dans l'espace
+   obligerait le boîtier à la dessiner à part dès qu'elle a deux calques. */
+.u-s{position:absolute;left:-92px;top:-131px;width:184px;height:262px;border-radius:14px;cursor:pointer;will-change:transform;
+  border:1px solid rgba(255,255,255,.2);background:#0e1322;transition:transform .55s cubic-bezier(.2,.8,.2,1)}
+.fast .u-s,.fast .c-sh,.fast .u-fl{transition-duration:.18s;transition-timing-function:linear}
 .u-s.far{pointer-events:none}
-.u-s.off{opacity:0;pointer-events:none}
-.u-s img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.u-s.off{visibility:hidden}
+/* Le cadre lumineux de la carte de face : une pièce fixe, dessinée une fois, sous laquelle les cartes glissent */
+#u-fr{position:absolute;left:-92px;top:-131px;width:184px;height:262px;border-radius:14px;z-index:8;pointer-events:none;
+  border:2px solid #fff;box-shadow:0 0 0 5px rgba(var(--accent-rgb),.35),0 0 36px 6px rgba(var(--accent-rgb),.5)}
+.u-s img{position:absolute;inset:0;width:100%;height:100%;border-radius:13px;object-fit:cover}
 .u-s.live img,.u-s.app img{object-fit:contain;padding:26px 20px 70px}
 .u-s.noimg{background:linear-gradient(160deg,#27306a,#121829)}
 .u-s.noimg img{display:none}
 .u-s.noimg::before{content:attr(data-i);position:absolute;left:14px;top:8px;font-size:92px;font-weight:700;line-height:1;color:rgba(255,255,255,.26)}
-.c-sh{position:absolute;inset:0;background:#070a12;opacity:var(--sh,0);pointer-events:none;transition:opacity .45s}
-.c-n{display:none;position:absolute;left:0;right:0;bottom:0;padding:44px 14px 14px;font-size:15px;font-weight:700;line-height:1.2;
+/* L'ombre d'une carte (plus sombre à mesure qu'elle s'éloigne de la face) est un calque à part, en permanence : son opacité s'anime sans que la
+   carte soit redessinée. Un simple aplat, sans coins arrondis : le boîtier le pose sans image ni mémoire (ses coins, de la couleur du fond, ne se voient pas). */
+.c-sh{position:absolute;inset:0;background:#070a12;opacity:var(--sh,0);pointer-events:none;will-change:opacity;transition:opacity .45s}
+.c-n{display:none;position:absolute;left:0;right:0;bottom:0;max-height:100%;overflow:hidden;border-radius:0 0 13px 13px;padding:44px 14px 14px;font-size:15px;font-weight:700;line-height:1.2;
   background:linear-gradient(rgba(7,10,18,0),rgba(7,10,18,.92))}
 .u-s.noimg .c-n,.u-s.live .c-n,.u-s.app .c-n{display:block}
 .c-q{position:absolute;right:10px;top:10px;padding:2px 6px;border-radius:6px;background:rgba(7,10,18,.78);font-size:10px;font-weight:700;letter-spacing:.1em}
@@ -631,9 +653,10 @@ html.halo2-on #bg{right:auto;bottom:auto;width:1920px;height:1080px}
 .c-all.on b{box-shadow:0 0 0 3px #fff}        /* anneau des pays : le pays affiché */
 .c-all b{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;
   background:linear-gradient(135deg,var(--g1),var(--g2))}
-/* Le haut et le bas de la tour se fondent dans le noir : on devine les étages voisins sans qu'ils gênent la lecture */
-.u-veil{position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(180deg,#070a12 6%,rgba(7,10,18,0) 24%,rgba(7,10,18,0) 72%,rgba(5,7,14,.93) 95%)}
+/* Le haut et le bas de la tour se fondent dans le noir : on devine les étages voisins sans qu'ils gênent la lecture.
+   Deux bandes et non un voile plein écran : le milieu, transparent, n'a pas à être mélangé à l'image. */
+.u-veil{position:absolute;left:0;right:0;top:0;height:173px;pointer-events:none;background:linear-gradient(180deg,#070a12 25%,rgba(7,10,18,0))}
+.u-veil.b{top:auto;bottom:0;height:202px;background:linear-gradient(180deg,rgba(7,10,18,0),rgba(5,7,14,.93) 82%)}
 
 /* Colonne de gauche : étages voisins, écran de contrôle d'une chaîne, titre de face, programme */
 #u-info{position:absolute;left:40px;top:84px;width:240px}
@@ -646,6 +669,7 @@ html.halo2-on #bg{right:auto;bottom:auto;width:1920px;height:1080px}
 #u-mon b{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:12px;font-weight:600;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 10px}
 #u-tag{display:flex;align-items:center;gap:10px;font-size:12px;letter-spacing:.16em;color:var(--accent)}
 #u-tag.lv{color:#ff5577}
+#u-tag:not(.lv) .h2-eq{display:none}
 #u-tt{margin-top:10px;font-size:28px;font-weight:700;line-height:32px;max-height:96px;overflow:hidden}
 #u-sub{margin-top:8px;font-size:14px;line-height:20px;color:var(--dim)}
 #u-info.lv #u-tt,#u-info.lv #u-sub{white-space:nowrap;text-overflow:ellipsis}
@@ -705,9 +729,6 @@ html.halo2-on #bg{right:auto;bottom:auto;width:1920px;height:1080px}
 #h2-epg .e-r{display:flex;align-items:baseline;gap:22px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:22px}
 #h2-epg .e-r b{width:80px}
 #h2-epg .e-r small{flex:none;font-size:15px;color:var(--dim)}
-
-/* Boîtier trop juste (cadence mesurée par le script) : on garde la 3D, on retire le superflu */
-#h2.h2-lite .hm-c.d,#h2.h2-lite .hm-pulse{animation:none}
 
 /* Petits messages (« Ajouté à Ma liste ») : le bouton de la boîte ne sert qu'à la mise à jour, où Cosmos lui donne le focus */
 html.halo2-on #update-toast .t-btn:not(.foc){display:none}
@@ -4083,8 +4104,8 @@ function openAppsPicker(){
 const O={key:onKey,go:gotoSection,view:showOnlyView,home:renderTabHome,movies:renderTabMovies,shows:renderTabShows,live:renderTabLive,
   play:playMovie,tmdb:tmdbEnrich,rest:restoreNavPos,panel:openPanel,close:closePanel,res:resolveItem,prev:managePreview,build:buildPanel,
   item:playItem,done:window.onAndroidPlayerClosed,toast:cosToast,cache:saveCache,rset:renderSettings,aset:activateSetting,save:savePin,cpin:closePin,par:openParental,pad:openPinPad};
-const H={on:false,scr:'home',aim:4,na:0,sec:'',rows:[],o:0,p:0,mem:{},pos:{},sub:{},fan:{},at:new Map(),src:null,want:null,rest:0,wh:0,tt:0,ts:0,tk:0,
-  pie:null,auto:null,dw:0,max:false,raw:null,x:false,act:Date.now()};
+const H={on:false,scr:'home',aim:4,na:0,sec:'',rows:[],o:0,lo:0,p:0,mem:{},pos:{},sub:{},fan:{},at:new Map(),src:null,want:null,rest:0,wh:0,tt:0,ts:0,tl:0,tk:0,
+  pie:null,auto:null,dw:0,max:false,raw:null,x:false,act:Date.now(),cad:[],dv:null,cold:0};
 let pinCb=null,pinT=false,pinAt=0,pinOk=0,pinW=null;   // code parental demandé : suite à donner s'il est bon, demande faite depuis la tour, pavé (r)ouvert à, dernier OK à, [essais ratés, fin de l'attente]
 // Boussole = grille 3×3 (case = ligne×3 + colonne) : portails en croix, « Demander » au centre, le reste aux coins
 const SEC={live:'TV en direct',movies:'Films',shows:'Séries',list:'Ma liste',time:'Fil du temps',apps:'Applications'};
@@ -4096,6 +4117,10 @@ const ANG={1:0,2:45,5:90,8:135,7:180,6:225,3:270,0:315};
 // Fenêtres de Cosmos, de la plus haute à la plus basse, et la zone de touches de chacune
 const OV={'voice-overlay':'voice','cos-pin':'pin','cos-info':'cos-info','cos-picker':'cos-picker','qual-picker':'qual-picker','resume-modal':'resume','panel':'panel-acts'};
 const A=360/14,RH=310;                            // 14 emplacements par anneau, 310 px entre deux étages de la tour
+// Fluidité : aucune pièce n'est imbriquée dans un espace 3D commun (le boîtier devrait dessiner chacune à part avant de l'assembler).
+// Chaque carte de la tour porte sa transformation complète. PRE en est le début : le regard vise un point situé 23,2 px sous le centre
+// de l'anneau actif, la tour est reculée de 500 px et penchée de 11°.
+const PRE='translateY(23.2px) perspective(1200px) translate3d(0,-23.2px,-500px) rotateX(-11deg) ';
 // La plupart des affiches du catalogue sont servies en 600×900 : on demande la taille utile à l'écran (repli sur l'adresse d'origine)
 const W=innerWidth*(window.devicePixelRatio||1)>1300?'w342':'w185';
 
@@ -4106,6 +4131,9 @@ const pic=(i,w)=>{const u=fit(i,w),o=src(i);return u?'<img src="'+esc(u)+'"'+(u!
 const items=()=>(H.rows[H.o]||{items:[]}).items;
 const nf=n=>Number(n).toLocaleString('fr-FR');
 const lsGet=k=>{try{return localStorage.getItem(k);}catch(e){return null;}};
+// Écrire dans la page seulement ce qui change : un texte réécrit à l'identique serait quand même redessiné
+const txt=(e,t)=>{if(e._t!==t)e.textContent=e._t=t;};
+const htm=(e,h)=>{if(e._h!==h)e.innerHTML=e._h=h;};
 try{const r=JSON.parse(sessionStorage.getItem('pf_h2_raw')||'null');if(Array.isArray(r))H.raw=r;}catch(e){}   // chaînes adultes de la séance (voir saveCache)
 // Contenu adulte = CATÉGORIE adulte : exactement celles que Cosmos cache déjà partout. Le titre ne compte pas (« Sex Education »
 // n'est pas un contenu adulte). Les chaînes de l'étage adulte portent en plus une étiquette (x) : une fois regroupées par Cosmos,
@@ -4121,10 +4149,10 @@ function safe(f){try{return f();}catch(e){off(e);}}
 function shut(){for(const id in OV)$(id).hidden=true;pinCb=S.panelRet=S.voiceRet=S.qualRet=S.resumeRet=S.pickerRet=S.gridRet=null;}
 // Panne : HALO 2 se retire, l'interface de Nova reprend la main.
 function off(e){
-  if(!H.on)return;H.on=false;
+  if(!H.on)return;H.on=false;H.dv=null;
   try{console.error('[HALO 2]',e);}catch(_){}
-  document.documentElement.classList.remove('halo2-on');el.hidden=true;
-  try{sky.stop();clearTimeout(H.dw);clearTimeout(okT);stopPreview();}catch(_){}
+  document.documentElement.classList.remove('halo2-on');front(false);
+  try{calm();sky.stop();clearTimeout(H.dw);clearTimeout(okT);stopPreview();}catch(_){}
   // Tout ce qui devait « revenir à HALO 2 » est refermé, et Cosmos repart d'une zone qu'il connaît
   xSet(false);shut();S.zone='hero';
   try{O.go('home');cosToast('SINGULARITY indisponible','Affichage classique en attendant');}catch(_){}
@@ -4134,83 +4162,211 @@ function off(e){
 const el=document.createElement('div');el.id='h2';el.hidden=true;
 el.innerHTML='<canvas id="h2-gl" width="960" height="540"></canvas><div class="h2-stars"></div>'
   +'<div id="h2-top"><b>SINGULARITY</b><span id="h2-crumb"></span><span id="h2-clock"></span></div>'
-  +'<div id="h2-home" class="h2-scr"><div class="hm-stage"><div class="hm-plate">'
-  +'<i class="hm-c" style="--s:1500px;--z:-260px"></i><i class="hm-c" style="--s:980px;--z:-130px"></i><i class="hm-c d" style="--s:560px;--z:0px"></i>'
+  +'<div id="h2-home" class="h2-scr"><div class="hm-stage">'
+  +'<i class="hm-c" style="--s:1500px;--f:.809"></i><i class="hm-c" style="--s:980px;--f:.894"></i><i class="hm-c d" style="--s:560px"></i>'
   +'<i class="hm-pulse"></i><i id="hm-needle"><b></b></i>'
   +'<div class="hm-orb" data-c="4"><svg width="26" height="26" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg><b>Demander</b><small>Recherche · Voix</small></div>'
   +[1,3,5,7].map(c=>'<div class="hm-p" data-c="'+c+'" style="--x:'+XY[c][0]+'px;--y:'+XY[c][1]+'px"><svg width="30" height="30" viewBox="0 0 24 24"><path d="'+ICON[c]+'"/></svg>'
     +'<span><b>'+SEC[CELL[c]]+'</b><small></small></span><i class="hm-fan"></i></div>').join('')
   +[[0,'VPN'],[2,'⚙ Réglages'],[6,'▦ Applications'],[8,'◷ Fil du temps']].map(c=>'<div class="hm-k" data-c="'+c[0]+'" style="--x:'+XY[c[0]][0]+'px;--y:'+XY[c[0]][1]+'px">'+c[1]+'</div>').join('')
-  +'</div></div></div>'
-  +'<div id="h2-uni" class="h2-scr" hidden><div id="u-stage"><div class="u-tilt"><div id="u-lift">'
-  +('<div class="u-ring"><div class="u-rot"><i class="u-fl"></i>'+'<div class="u-s"></div>'.repeat(14)+'</div></div>').repeat(3)
-  +'</div></div></div><i class="u-veil"></i>'
-  +'<div id="u-info"><div id="u-orbs"></div><div id="u-mon" hidden></div><div id="u-tag"></div><div id="u-tt"></div><div id="u-sub"></div><div id="u-plot"></div><div id="u-epg" hidden></div></div></div>'
+  +'</div></div>'
+  +'<div id="h2-uni" class="h2-scr" hidden><div id="u-stage">'
+  +('<div class="u-ring"><canvas class="u-fl" width="1072" height="1072"></canvas>'+'<div class="u-s"></div>'.repeat(14)+'</div>').repeat(3)
+  +'<i id="u-fr"></i></div><i class="u-veil"></i><i class="u-veil b"></i>'
+  +'<div id="u-info"><div id="u-orbs"></div><div id="u-mon" hidden></div><div id="u-tag"><span class="h2-eq"><i></i><i></i><i></i></span><span></span></div><div id="u-tt"></div><div id="u-sub"></div><div id="u-plot"></div><div id="u-epg" hidden></div></div></div>'
   +'<div id="h2-depth"></div><div id="h2-pie" hidden></div>'
   +'<div id="h2-bar"><div id="h2-back">Retour</div><span id="h2-hint"></span><div id="h2-snd"></div></div>';
-const q=s=>el.querySelector(s),SCR={home:q('#h2-home'),uni:q('#h2-uni')},lift=q('#u-lift'),rings=[...el.querySelectorAll('.u-ring')],mon=q('#u-mon');
-rings.forEach(e=>{e._rot=e.firstChild;e._s=[...e.querySelectorAll('.u-s')];});
+const q=s=>el.querySelector(s),Q={},g=s=>Q[s]||(Q[s]=q(s)),                       // g : la même pièce, cherchée une seule fois
+  SCR={home:q('#h2-home'),uni:q('#h2-uni')},fr=q('#u-fr'),rings=[...el.querySelectorAll('.u-ring')],mon=q('#u-mon'),HM=[...el.querySelectorAll('#h2-home [data-c]')];
+rings.forEach(e=>{e._fl=e.firstChild;e._s=[...e.querySelectorAll('.u-s')];});
+HM.forEach(e=>{e._c=+e.dataset.c;e._f=e.querySelector('.hm-fan');e._sm=e._f&&e.querySelector('small');});
+fr.style.transform=PRE+'translateZ(560px)';        // le cadre de la carte de face ne bouge jamais : les cartes glissent dessous
+// Le sol d'un anneau : un disque dessiné une fois sur une toile. Le boîtier pose une image de taille fixe, quelle que soit la perspective
+// (un bloc ordinaire, lui, serait redessiné deux fois plus fin que l'écran : 18 Mo par sol).
+function floors(){
+  const a='rgba('+tone()+',';
+  rings.forEach(e=>{
+    const c=e._fl.getContext('2d'),r=c.createRadialGradient(536,536,0,536,536,536),ring=(w,d,rad,al)=>{c.lineWidth=w;c.setLineDash(d);c.strokeStyle=a+al+')';c.beginPath();c.arc(536,536,rad,0,7);c.stroke();};
+    r.addColorStop(0,a+'.1)');r.addColorStop(.4,a+'.1)');r.addColorStop(.62,a+'0)');
+    c.clearRect(0,0,1072,1072);c.fillStyle=r;c.fillRect(0,0,1072,1072);
+    ring(1,[],441.5,.22);ring(2,[7,7],535,.4);
+  });
+}
+// Le calque du thème passe devant ou s'efface. Devant, il couvre tout l'écran : le fond de Nova, caché dessous, n'est plus dessiné.
+// Effacé (réglages, recherche, grille de Cosmos devant), son ciel ne tourne plus à vide.
+function front(v){el.hidden=!v;document.documentElement.classList.toggle('h2-front',v);if(H.on)v?sky.mode():sky.stop();}
+// Le logo scintillant de Nova est redessiné à chaque image, flou compris : il se fige pendant qu'on navigue et reprend 0,9 s après le dernier geste
+const logo=document.querySelector('#nav-logo svg');let logoT=0;
+function calm(on){
+  clearTimeout(logoT);
+  try{if(on){logo.pauseAnimations();logoT=setTimeout(calm,900);}else logo.unpauseAnimations();}catch(e){}
+}
+// Cadence réelle : images dessinées pendant les 0,4 s qui suivent un geste, le temps du mouvement (les dix dernières mesures se lisent dans
+// les Réglages). Compter les images demande un peu de travail à chaque image : dix mesures d'affilée, puis une toutes les 20 secondes.
+let mT=0,mG=0;
+function meter(){
+  const t0=performance.now();let n=0;
+  if(document.hidden||mT&&t0-mT<(H.cad.length<10?1500:2e4))return;
+  const g=++mG;mT=t0;
+  const f=t=>{
+    if(g!==mG)return;
+    if(t-t0<400){n++;return requestAnimationFrame(f);}
+    if(t-t0<900){H.cad.push(Math.min(60,Math.round(n*1000/(t-t0))));if(H.cad.length>10)H.cad.shift();}   // (page masquée entre-temps : mesure jetée)
+  };
+  requestAnimationFrame(f);
+}
+// Un geste en deux temps : ce qui est déjà dessiné part tout de suite (le boîtier l'anime seul), ce qui reste à construire arrive à
+// l'image suivante. Sans cela rien ne bouge tant que tout n'est pas prêt. Un nouveau geste termine d'abord la suite en attente.
+function after(f){
+  H.dv=f;
+  requestAnimationFrame(()=>setTimeout(()=>H.dv===f&&land(),0));
+  setTimeout(()=>H.dv===f&&land(),150);            // page masquée : pas d'image suivante
+}
+function land(){const f=H.dv;H.dv=null;if(f&&H.on)safe(f);}
 
-// ── Ciel : de vraies étoiles en profondeur (WebGL). La caméra dérive, file pendant une plongée (traits de vitesse)
-// et se décale quand l'anneau tourne ou que l'on change d'étage. Sans WebGL, ou si le boîtier ne tient pas la
-// cadence, le ciel devient fixe : la navigation ne dépend jamais de lui.
+// ── Ciel : le fond du thème, dessiné par le moteur 3D de l'appareil (WebGL) sur une toile OPAQUE qui couvre tout le calque :
+// les dégradés du fond, de vraies étoiles en profondeur et les cercles de la boussole. Le boîtier n'a donc qu'une seule image plein
+// écran à poser sous les pièces, sans rien mélanger. La caméra dérive, file pendant une plongée (traits de vitesse) et se décale quand
+// l'anneau tourne ou que l'on change d'étage. Sans WebGL, ou si le boîtier ne tient pas la cadence, le ciel devient une image fixe
+// (voir le style) : la navigation ne dépend jamais de lui.
+const tone=()=>(getComputedStyle(el).getPropertyValue('--accent-rgb').trim()||'109,140,255');
 const sky=(function(){
-  const cv=q('#h2-gl'),N=440;
-  let gl=null,bP,bL,uU,uR,uK,z=0,vz=0,ox=0,oy=0,vx=0,vy=0,raf=0,last=0,acc=0,cnt=0,slow=0,still=false;
+  const cv=q('#h2-gl'),N=440,SEG=128,
+    RG=[[750,-260,.16,0],[490,-130,.16,0],[280,0,.3,120],[100,64,.6,0]];   // cercles de la boussole : rayon, profondeur, opacité, nombre de pointillés
+  let gl,pB,pR,pS,bQ,bC,bP,bL,C3,tint=0,z=0,vz=0,ox=0,oy=0,vx=0,vy=0,raf=0,last=0,acc=0,cnt=0,slow=0,np=0,still=false,rx=0,ry=0,hz=1,ha=1,dv=null,kd=0;
   function init(){
-    try{gl=cv.getContext('webgl',{alpha:true,antialias:false,depth:false,stencil:false,powerPreference:'low-power'});}catch(e){gl=null;}
+    try{gl=cv.getContext('webgl',{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:'low-power'});}catch(e){gl=null;}
     if(!gl)return;
-    const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error('shader');return o;},pr=gl.createProgram();
-    // a = x, y, profondeur, graine (négative : bout arrière d'un trait) · u = avance, étirement, décalage x, y · r = taille de point, temps
-    gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec4 a;uniform vec4 u;uniform vec2 r;varying float v;varying float c;'
+    const hp='precision '+((gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT)||{}).precision?'highp':'mediump')+' float;',
+      sh=(t,c)=>{const o=gl.createShader(t);gl.shaderSource(o,c);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error('shader');return o;},
+      prog=(vs,fs,un)=>{
+        const p=gl.createProgram();
+        gl.attachShader(p,sh(gl.VERTEX_SHADER,vs));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,hp+fs));gl.bindAttribLocation(p,0,'a');gl.linkProgram(p);
+        if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error('link');
+        un.split(' ').forEach(n=>p[n]=gl.getUniformLocation(p,n));
+        return p;
+      },
+      buf=d=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(d),gl.STATIC_DRAW);return b;};
+    // Fond : une petite image des dégradés (voir back), étalée sur tout l'écran avec un grain d'un demi-niveau qui efface les paliers
+    pB=prog('attribute vec2 a;varying vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,0.,1.);}',
+      'varying vec2 v;uniform sampler2D s;void main(){gl_FragColor=vec4(texture2D(s,v).rgb+(fract(dot(mod(gl_FragCoord.xy,16.),vec2(.7548777,.5698403)))-.5)/255.,1.);}','s');
+    // Cercles de la boussole : des rubans fins. a = angle, bord (-1 dedans, +1 dehors) · u = rayon, profondeur, pointillés, phase ·
+    // t = penché (rotateX, rotateY, en radians), agrandissement · o = point d'où l'accueil grandit pendant une plongée.
+    // Mêmes angles, même perspective (1100) et même centre (640, 372) que les pièces du plateau dans le style.
+    pR=prog('attribute vec2 a;uniform vec4 u;uniform vec3 t;uniform vec2 o;varying vec2 v;'
+      +'void main(){float r=u.x+a.y*1.5,cy=cos(t.y),sy=sin(t.y),cx=cos(t.x),sx=sin(t.x);vec3 p=vec3(r*cos(a.x),r*sin(a.x),u.y);'
+      +'p=vec3(p.x*cy+p.z*sy,p.y,p.z*cy-p.x*sy);p=vec3(p.x,p.y*cx-p.z*sx,p.y*sx+p.z*cx);'
+      +'vec2 s=o+(vec2(640.,372.)+p.xy*1100./(1100.-p.z)-o)*t.z;gl_Position=vec4(s.x/640.-1.,1.-s.y/360.,0.,1.);v=vec2(a.y,a.x*u.z/6.2832+u.w);}',
+      'varying vec2 v;uniform vec4 c;void main(){float al=c.a*(1.-abs(v.x))*step(.5,fract(v.y));gl_FragColor=vec4(c.rgb*al,al);}','u t o c');
+    // Étoiles : a = x, y, profondeur, graine (négative : bout arrière d'un trait) · u = avance, étirement, décalage x, y · r = taille de point, temps
+    pS=prog('attribute vec4 a;uniform vec4 u;uniform vec2 r;varying float v;varying float c;'
       +'void main(){float t=step(a.w,0.),s=abs(a.w),zh=fract(a.z-u.x),n=1.-zh;'
       +'vec2 p=fract((a.xy+u.zw*(.25+n))*.5+.5)*2.6-1.3;p*=1.+(1.-zh-t*u.y)*.95;'
       +'gl_Position=vec4(p,0.,1.);gl_PointSize=r.x*(.9+2.8*n*n)*(.55+s);'
-      +'v=clamp(n*7.,0.,1.)*clamp(zh*9.,0.,1.)*(.35+.65*n)*(.72+.28*sin(r.y*(.6+s*2.)+s*90.))*(1.-t*.9);c=fract(s*7.3);}'));
-    gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,'precision mediump float;varying float v;varying float c;uniform float k;'
-      +'void main(){float m=k>.5?smoothstep(.5,.05,length(gl_PointCoord-.5)):.55;float al=v*m;gl_FragColor=vec4(mix(vec3(.6,.76,1.),vec3(1.),c)*al,al);}'));
-    gl.bindAttribLocation(pr,0,'a');gl.linkProgram(pr);
-    if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw new Error('link');
-    gl.useProgram(pr);
-    let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,P=new Float32Array(N*4),L=new Float32Array(N*8);
-    for(let i=0;i<N;i++){const x=rnd(),y=rnd(),d=rnd(),s=.05+rnd()*.95;P.set([x,y,d,s],i*4);L.set([x,y,d,s,x,y,d,-s],i*8);}
-    bP=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bP);gl.bufferData(gl.ARRAY_BUFFER,P,gl.STATIC_DRAW);
-    bL=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bL);gl.bufferData(gl.ARRAY_BUFFER,L,gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    uU=gl.getUniformLocation(pr,'u');uR=gl.getUniformLocation(pr,'r');uK=gl.getUniformLocation(pr,'k');
-    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.clearColor(0,0,0,0);
-    cv.addEventListener('webglcontextlost',e=>{e.preventDefault();stop();gl=null;el.classList.add('nogl');});
+      +'v=clamp(n*7.,0.,1.)*clamp(zh*9.,0.,1.)*(.35+.65*n)*(.72+.28*sin(r.y*(.6+s*2.)+s*90.))*(1.-t*.9);c=fract(s*7.3);}',
+      'varying float v;varying float c;uniform float k;'
+      +'void main(){float m=k>.5?smoothstep(.5,.05,length(gl_PointCoord-.5)):.55;float al=v*m;gl_FragColor=vec4(mix(vec3(.6,.76,1.),vec3(1.),c)*al,al);}','u r k');
+    let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,P=[],L=[],C=[];
+    for(let i=0;i<N;i++){const x=rnd(),y=rnd(),d=rnd(),e=.05+rnd()*.95;P.push(x,y,d,e);L.push(x,y,d,e,x,y,d,-e);}
+    for(let i=0;i<=SEG;i++){const a=i/SEG*6.2832;C.push(a,-1,a,1);}
+    bP=buf(P);bL=buf(L);bC=buf(C);bQ=buf([-1,-1,1,-1,-1,1,1,1]);C3=tone().split(',').map(n=>n/255);
+    gl.enableVertexAttribArray(0);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,1);
+    [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER].forEach(f=>gl.texParameteri(gl.TEXTURE_2D,f,gl.LINEAR));
+    [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T].forEach(f=>gl.texParameteri(gl.TEXTURE_2D,f,gl.CLAMP_TO_EDGE));
+    gl.blendFunc(gl.ONE,gl.ONE);gl.clearColor(0,0,0,1);
+    cv.addEventListener('webglcontextlost',e=>{e.preventDefault();gl=null;fix();});
   }
-  function paint(t){
-    const st=Math.max(-.3,Math.min(.3,vz*260));   // étirement des étoiles pendant une plongée
-    gl.viewport(0,0,cv.width,cv.height);gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.uniform4f(uU,z,st,ox,oy);gl.uniform2f(uR,cv.height/270,t*.001);
-    if(Math.abs(st)>.004){gl.uniform1f(uK,0);gl.bindBuffer(gl.ARRAY_BUFFER,bL);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);gl.drawArrays(gl.LINES,0,N*2);}
-    gl.uniform1f(uK,1);gl.bindBuffer(gl.ARRAY_BUFFER,bP);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);gl.drawArrays(gl.POINTS,0,N);
+  // Les dégradés du fond, les mêmes que dans le style (#h2 et la teinte de l'heure), peints sur une petite toile et confiés au moteur 3D
+  function back(){
+    const c=document.createElement('canvas'),x=c.getContext('2d'),w=c.width=256,h=c.height=144,l=x.createLinearGradient(0,0,0,h),
+      ell=(cx,cy,ex,ey,col,al,end)=>{
+        const r=x.createRadialGradient(0,0,0,0,0,1);r.addColorStop(0,'rgba('+col+','+al+')');r.addColorStop(end,'rgba('+col+',0)');
+        x.save();x.translate(cx*w,cy*h);x.scale(ex*w,ey*h);x.fillStyle=r;x.fillRect(-1,-1,2,2);x.restore();
+      };
+    tint=el.dataset.t;
+    l.addColorStop(0,'#0a0e1a');l.addColorStop(.6,'#070a12');l.addColorStop(1,'#05070e');x.fillStyle=l;x.fillRect(0,0,w,h);
+    ell(1,1,.4,.36,'34,211,238',.09,.7);ell(.06,.96,.7,.55,'155,92,246',.12,.6);ell(.76,.28,.46,.42,'91,127,240',.17,.7);
+    if(tint==='matin')ell(.2,0,.6,.5,'255,170,90',.128,.7);else if(tint==='soir')ell(.85,0,.6,.5,'255,110,140',.15,.7);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,c);
+  }
+  // only : les étoiles seules sur fond noir, pour l'image fixe
+  function paint(t,only){
+    const st=Math.max(-.3,Math.min(.3,vz*260)),at=(n,b)=>{gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.vertexAttribPointer(0,n,gl.FLOAT,false,0,0);};   // st : étirement des étoiles pendant une plongée
+    gl.viewport(0,0,cv.width,cv.height);gl.disable(gl.BLEND);
+    if(only)gl.clear(gl.COLOR_BUFFER_BIT);
+    else{if(el.dataset.t!==tint)back();gl.useProgram(pB);at(2,bQ);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);}
+    gl.enable(gl.BLEND);
+    if(!only&&ha>.01){
+      const pu=.5-.5*Math.cos(t/509.3);            // le petit cercle bat (3,2 s), le pointillé tourne (un tour en 3 minutes)
+      gl.useProgram(pR);at(2,bC);gl.uniform3f(pR.t,rx*.017453,ry*.017453,hz);gl.uniform2f(pR.o,640+XY[H.aim][0],372+XY[H.aim][1]);
+      RG.forEach((g,i)=>{
+        gl.uniform4f(pR.u,g[0]*(i===3?1+.09*pu:1),g[1],g[3],g[3]?t*g[3]/18e4%1:.75);
+        gl.uniform4f(pR.c,C3[0],C3[1],C3[2],g[2]*ha*(i===3?1-.5*pu:1));
+        gl.drawArrays(gl.TRIANGLE_STRIP,0,SEG*2+2);
+      });
+    }
+    gl.useProgram(pS);gl.uniform4f(pS.u,z,st,ox,oy);gl.uniform2f(pS.r,cv.height/270,t*.001);
+    if(Math.abs(st)>.004){gl.uniform1f(pS.k,0);at(4,bL);gl.drawArrays(gl.LINES,0,N*2);}
+    gl.uniform1f(pS.k,1);at(4,bP);gl.drawArrays(gl.POINTS,0,N);
   }
   function frame(t){
     raf=requestAnimationFrame(frame);
-    const dt=Math.min(80,last?t-last:16),k=Math.pow(.9,dt/16);last=t;
-    if(el.hidden||document.hidden||window._nativePlayerOpen)return;
-    if(!H.max){                                   // cadence mesurée : deux séries de 100 images trop lentes et le ciel se fige
+    const dt=Math.min(80,last?t-last:16),k=Math.pow(.9,dt/16),k2=1-Math.pow(.8,dt/16);last=t;
+    if(document.hidden)return;
+    // Lecteur du boîtier annoncé : le ciel lui laisse la place. S'il ne couvre toujours pas la page après 3 s (titre sans adresse,
+    // téléchargement), le ciel reprend : c'est lui qui dessine les cercles de l'accueil
+    if(!window._nativePlayerOpen)np=0;else if(t-(np=np||t)<3000)return;
+    // Cadence mesurée (pas pendant le démarrage) : trois séries de 100 images à moins de 40 par seconde (un écran à 50 Hz n'est pas lent) et
+    // le ciel se fige. La première fois, jusqu'au prochain retour sur le thème ou au prochain démarrage (un passage à vide ne le
+    // condamne pas) ; si cela se reproduit dans les 24 h, pour un jour : l'appareil ne refait pas l'essai à chaque ouverture.
+    if(!H.max&&t>8000){
       acc+=dt;
-      if(++cnt>=100){slow=acc/cnt>40?slow+1:0;acc=cnt=0;if(slow>1)return fix();}
+      if(++cnt>=100){
+        slow=acc/cnt>25?slow+1:0;acc=cnt=0;
+        if(slow>2){try{const n=Date.now();localStorage.setItem(n-(+lsGet('pf_h2_slow1')||0)<864e5?'pf_h2_slow':'pf_h2_slow1',n);}catch(e){}return fix();}
+      }
     }
     vz+=(1.2e-5-vz)*(1-k);vx*=k;vy*=k;z=(z+vz*dt)%1;ox+=vx*dt;oy+=vy*dt;
+    // La boussole penche vers le portail visé, puis plonge ou revient avec l'accueil (durées et allures du style : h2HOut, h2FOut, h2HIn, h2FIn)
+    rx+=(((H.aim/3|0)-1)*7-rx)*k2;ry+=((H.aim%3-1)*-8-ry)*k2;hz=1;ha=(H.dv?kd<0:H.scr==='home')?1:0;   // (suite en attente : l'écran visé par le dernier départ)
+    if(dv){
+      const p=(t-dv.t)/(dv.d>0?440:520);
+      if(p>=1)dv=null;
+      else if(dv.d>0){hz=1+2*p*p;ha=Math.max(0,1-p*p/.38);}
+      else{hz=2.6-1.6*(1-Math.pow(1-p,3));ha=p<.22?0:1-Math.pow(1-(p-.22)/.78,3);}
+    }
     if(_pvKey&&cnt%3)return;                      // aperçu du direct en cours : le ciel se fait discret
     paint(t);
   }
   function stop(){cancelAnimationFrame(raf);raf=0;last=0;}
-  function fix(){still=true;stop();el.classList.add('h2-lite');vz=0;if(gl)paint(0);}
+  function ready(){
+    if(gl===undefined)try{init();}catch(e){gl=null;}
+    return gl;
+  }
+  // Ciel fixe : une image des étoiles, prise une fois et gardée sur l'appareil, rejoint les dégradés dans le fond du calque (voir le
+  // style). La toile animée est retirée, et au prochain démarrage le moteur 3D n'est même pas lancé.
+  function fix(){
+    still=true;stop();vz=0;el.classList.add('h2-lite');
+    let u=lsGet('pf_h2_sky1');
+    if(!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(u||'')){
+      u='';
+      if(ready())try{paint(0,1);u=cv.toDataURL();localStorage.setItem('pf_h2_sky1',u);}catch(e){}
+    }
+    if(u)el.style.setProperty('--sky','url('+u+')');
+    el.classList.toggle('nogl',!u);                // pas d'image : les étoiles de secours
+  }
+  // Réglage « Effets » (pf_h2_fx) : max = ciel toujours animé, lite = ciel fixe, autre = automatique (animé tant que le boîtier suit)
+  function mode(){
+    const m=lsGet('pf_h2_fx');
+    H.max=m==='max';
+    if(m==='lite'||!H.max&&Date.now()-(+lsGet('pf_h2_slow')||0)<864e5||!ready()){if(!still)fix();return;}
+    still=false;slow=acc=cnt=0;el.classList.remove('h2-lite','nogl');
+    if(!raf&&!el.hidden)raf=requestAnimationFrame(frame);   // calque masqué (réglages, recherche) : front() le relancera
+  }
   return {
-    start(){
-      try{if(!gl&&!still)init();}catch(e){gl=null;}
-      if(!gl){el.classList.add('nogl');return;}
-      if(lsGet('pf_h2_fx')==='lite')return fix();
-      if(!raf&&!still)raf=requestAnimationFrame(frame);
-    },
-    stop,
-    kick(d){vz=d*.0011;},                         // plonger (1) ou remonter (-1)
+    stop,mode,
+    get lite(){return still;},
+    kick(d){vz=d*.0011;kd=d;dv={t:performance.now(),d};},   // plonger (1) ou remonter (-1)
     push(x,y){vx+=x*.0004;vy+=y*.0006;}
   };
 })();
@@ -4324,50 +4480,75 @@ function seek(a){
 }
 // Les données ont pu changer (catalogue, favoris, progression, pays des chaînes) : on recalcule en restant sur le même étage et le même titre
 function refresh(){
-  H.src=S.allItems;
+  const chg=H.src!==S.allItems;H.src=S.allItems;
   if(H.scr==='uni'){const a=H.want||here();H.rows=rowsFor(H.sec);seek(a);}else counts();
-  draw(1);
+  draw(1);if(chg)warm();
+}
+// Les rayons d'un univers sont longs à calculer la première fois (tout le catalogue est trié et dédoublonné) : ils sont préparés à
+// l'avance, un univers à la fois, pendant que l'accueil est au repos. La première plongée répond alors comme les suivantes.
+let wT=0;
+function warm(L){
+  clearTimeout(wT);L=L||['shows','movies','live'];
+  if(L.length)wT=setTimeout(()=>{
+    if(!H.on)return;
+    if(H.scr!=='home'||H.dv||el.hidden||overlay()||document.hidden||Date.now()-H.act<1200)return warm(L);   // jamais pendant un geste
+    try{rowsFor(L[0]);}catch(e){}                  // simple avance : en cas de panne, c'est en entrant dans cet univers que le thème se retirera
+    warm(L.slice(1));
+  },600);
 }
 // Cosmos remplace parfois le catalogue sans rien redessiner (démarrage sur le cache partiel, puis catalogue complet en fond)
 function sync(){if(S.allItems!==H.src)refresh();}
 
 // ── Dessin ──────────────────────────────────────────────────────────────
 const cellOn=n=>n===0?!!(window.AndroidBridge&&AndroidBridge.openVpn):n===6?!!(S.appItems.length&&storeGet('pf_show_apps',true)):true;
-// Changement d'écran : l'ancien nous traverse ou s'éloigne, le nouveau arrive de la profondeur (d = 1 plonger, -1 remonter)
-function show(scr,d){
-  const old=SCR[H.scr],nw=SCR[scr],k=++H.tk;H.scr=scr;H.ts=Date.now();
-  for(const n in SCR){const e=SCR[n];e.classList.remove('z-in','z-out','b-in','b-out');e.hidden=e!==nw&&!(d&&e===old);}
-  if(!d||old===nw)return;
-  void nw.offsetWidth;
-  nw.classList.add(d>0?'z-in':'b-in');old.classList.add(d>0?'z-out':'b-out');
-  // Les classes d'animation partent avec elle : restées en place, elle rejouerait à chaque retour des Réglages ou de la recherche
-  setTimeout(()=>{if(k===H.tk){old.hidden=true;old.classList.remove('z-out','b-out');nw.classList.remove('z-in','b-in');}},540);
+// Changement d'écran (d = 1 plonger, -1 remonter). L'écran quitté part : il nous traverse ou s'éloigne…
+function lead(d){
+  const old=SCR[H.scr];
+  H.ts=Date.now();                                 // l'instant du geste (et non celui où le nouvel écran est posé) : un OK encore tenu juste après est ignoré
+  SCR.home.style.transformOrigin=SCR.uni.style.transformOrigin=(640+XY[H.aim][0])+'px '+(372+XY[H.aim][1])+'px';   // plonger = entrer dans le portail visé ; la tour en sort
+  old.classList.remove('z-in','b-in');old.classList.add(d>0?'z-out':'b-out');
   sky.kick(d);snd(d>0?'in':'out');
 }
-function draw(jump){
-  if(H.scr==='uni')drawUni(jump);else drawHome();
+// … puis le nouveau arrive de la profondeur (led : l'ancien est déjà parti, voir enter et goHome)
+function show(scr,d,led){
+  const old=SCR[H.scr],nw=SCR[scr],k=++H.tk,go=d&&old!==nw;
+  if(go&&!led)lead(d);else if(!go)H.ts=Date.now();
+  if(nw.hidden&&scr==='uni')H.cold=1;              // la tour n'était pas à l'écran : ses anneaux se posent sans glisser
+  H.scr=scr;
+  for(const n in SCR){const e=SCR[n];if(!go||e!==old)e.classList.remove('z-in','z-out','b-in','b-out');e.hidden=e!==nw&&!(go&&e===old);}
+  if(!go)return;
+  nw.classList.add(d>0?'z-in':'b-in');
+  // Fin du mouvement. L'écran quitté est rangé dès qu'il a fini le sien (resté posé là, ses cercles barreraient le nouveau un instant), et les
+  // classes d'animation partent quand le nouveau a fini le sien : restées en place, il rejouerait à chaque retour des Réglages ou de la recherche.
+  // C'est la fin réelle qui compte, pas un délai fixe : sur un appareil lent le mouvement démarre en retard, et un délai le couperait net.
+  const done=()=>{if(k===H.tk){old.hidden=true;old.classList.remove('z-out','b-out');nw.classList.remove('z-in','b-in');}};
+  old.onanimationend=e=>{if(e.target===old&&k===H.tk)old.hidden=true;};
+  nw.onanimationend=e=>{if(e.target===nw)done();};
+  setTimeout(done,1000);                           // filet : calque masqué ou onglet en veille, la fin ne s'annonce pas
+}
+function draw(jump,lazy){
+  if(H.scr==='uni')drawUni(jump,lazy);else drawHome();
   const L=['Accueil'].concat(H.scr==='uni'?[SEC[H.sec]]:[]);
-  q('#h2-crumb').textContent='/ '+L.join(' / ');
-  q('#h2-depth').innerHTML='<small>Profondeur</small>'+L.map((t,i)=>'<span'+(i===L.length-1?' class="on"':'')+'>'+esc(t)+'<i style="width:'+(14+i*14)+'px"></i></span>').join('');
-  q('#h2-back').hidden=H.scr==='home';
-  q('#h2-snd').textContent='Son : '+(sndOn()?'oui':'non');
-  q('#h2-hint').textContent=H.scr==='home'?'Flèches = viser · Même flèche ou OK = plonger · OK au centre = demander'
-    :'Gauche / droite = tourner · Haut / bas = étage · OK = ouvrir · OK maintenu = actions';
+  txt(g('#h2-crumb'),'/ '+L.join(' / '));
+  htm(g('#h2-depth'),'<small>Profondeur</small>'+L.map((t,i)=>'<span'+(i===L.length-1?' class="on"':'')+'>'+esc(t)+'<i style="width:'+(14+i*14)+'px"></i></span>').join(''));
+  g('#h2-back').hidden=H.scr==='home';
+  txt(g('#h2-snd'),'Son : '+(sndOn()?'oui':'non'));
+  txt(g('#h2-hint'),H.scr==='home'?'Flèches = viser · Même flèche ou OK = plonger · OK au centre = demander'
+    :'Gauche / droite = tourner · Haut / bas = étage · OK = ouvrir · OK maintenu = actions');
 }
 function drawHome(){
   if(!cellOn(H.aim))H.aim=4;
-  qAll('#h2-home [data-c]').forEach(e=>{
-    const c=+e.dataset.c,f=e.querySelector('.hm-fan');e.hidden=!cellOn(c);e.classList.toggle('on',c===H.aim);
+  HM.forEach(e=>{
+    const c=e._c,f=e._f;e.hidden=!cellOn(c);e.classList.toggle('on',c===H.aim);
     if(!f)return;
-    e.querySelector('small').textContent=H.sub[c]||'';
+    txt(e._sm,H.sub[c]||'');
     const L=H.fan[c]||[],sig=L.map(src).join('|');   // trois vraies images du rayon dépassent du portail
     if(f._sig!==sig){f._sig=sig;f.innerHTML=L.map(x=>pic(x,'w92')).join('');}
   });
   if(H.aim!==4)H.na+=((ANG[H.aim]-H.na)%360+540)%360-180;      // l'aiguille prend le plus court chemin
-  const nd=q('#hm-needle');nd.style.transform='translateZ(46px) rotate('+H.na+'deg)';nd.style.opacity=H.aim===4?0:1;
-  // Le plateau penche vers le portail visé, comme un gyroscope
-  q('.hm-plate').style.transform='rotateX('+((H.aim/3|0)-1)*7+'deg) rotateY('+(H.aim%3-1)*-8+'deg)';
-  SCR.home.style.transformOrigin=(640+XY[H.aim][0])+'px '+(372+XY[H.aim][1])+'px';   // plonger = entrer dans ce portail
+  const nd=g('#hm-needle'),st=g('.hm-stage').style;nd.style.setProperty('--na',H.na+'deg');nd.style.opacity=H.aim===4?0:1;
+  // Le plateau penche vers le portail visé, comme un gyroscope : chaque pièce lit ces deux angles dans sa propre transformation
+  st.setProperty('--rx',((H.aim/3|0)-1)*7+'deg');st.setProperty('--ry',(H.aim%3-1)*-8+'deg');
 }
 const pct=x=>x&&!x.seeAll&&!x.isApp&&!x.ctry&&!x.lock&&!live(x)?progPct(x):0;      // part déjà vue d'un film ou d'une série
 function card(x,pc){
@@ -4380,28 +4561,39 @@ function card(x,pc){
 }
 // Un anneau de la tour. L'emplacement k est à l'écart d du centre ; l'anneau actif montre tout son tour (les cartes du
 // fond se retournent vers nous), ceux du dessus et du dessous seulement leurs 7 cartes de face, assombries.
-function ringSet(e,o,cur,jump){
-  const row=H.rows[o],L=row.items,n=L.length,wrap=n>=8,p=cur?H.p:posOf(o),half=wrap?(n-1)>>1:99;
-  if(e._row!==row||jump){                         // étage (ré)attribué à cet anneau, ou saut : mis en place sans glisser
-    e._row=row;e._o=o;e._r=0;e.classList.add('now');e.style.transform='translateY('+o*RH+'px)';
-  }
-  e.classList.toggle('cur',cur);
-  e._rot.style.transform='rotateY('+(-e._r*A)+'deg)';
+// Ici seul le CONTENU des emplacements est mis à jour, et seulement ce qui change (un pas d'anneau ne redessine qu'une carte) ;
+// leur place à l'écran est donnée par put(). Renvoie vrai si l'anneau vient de recevoir cet étage.
+// lazy : seules les sept cartes de face de l'étage actif sont dessinées tout de suite ; les autres attendent l'image suivante (e._more).
+// (lazy = 2 : la tour arrive à l'écran, même les cartes déjà prêtes attendent, pour que les sept de face s'affichent au plus vite)
+function ringSet(e,o,cur,jump,lazy){
+  const row=H.rows[o],L=row.items,n=L.length,wrap=n>=8,p=cur?H.p:posOf(o),half=wrap?(n-1)>>1:99,nw=e._row!==row||!!jump;
+  if(nw){e._row=row;e._o=o;e._r=0;}
+  e.classList.toggle('cur',cur);e._more=0;
   e._s.forEach((s,k)=>{
-    const d=((k-e._r)%14+21)%14-7,ad=Math.abs(d),t=d*A,
-      x=d>-7&&ad<=half&&(cur||ad<4)&&n?L[wrap?((p+d)%n+n)%n:p+d]||null:null,pc=pct(x),
-      f=(ad<4?t:(180-ad*A)*Math.sign(d))*.55-t;   // angle propre : face à nous, à peine tournée dans le sens du cercle
-    // Une carte n'est redessinée que si son titre ou sa progression a changé (retour de lecture)
+    const d=((k-e._r)%14+21)%14-7,ad=Math.abs(d),t=d*A;
+    let x=d>-7&&ad<=half&&(cur||ad<4)&&n?L[wrap?((p+d)%n+n)%n:p+d]||null:null;
+    if(lazy&&x&&(lazy>1||s._it!==x)&&!(cur&&ad<4)){x=null;e._more=1;}
+    const pc=s._it===x&&!nw?s._pc:pct(x),          // la progression d'un titre ne change qu'au retour d'une lecture (qui redessine tout)
+      f=(ad<4?t:(180-ad*A)*Math.sign(d))*.55-t,    // angle propre : face à nous, à peine tournée dans le sens du cercle
+      sh=cur?[0,.1,.3,.5,.66,.72,.76,.8][ad]:.5+ad*.07;
     if(s._it!==x||s._pc!==pc){s._it=x;s._pc=pc;s._bad=0;s.innerHTML=x?card(x,pc):'';s.dataset.i=x?String(x.title||'?').trim().charAt(0).toUpperCase():'';}
     let c='u-s'+(cur&&!d?' front':'');
     if(!x)c+=' off';else if(!x.seeAll&&!x.ctry&&!x.lock)c+=(x.isApp?' app':live(x)?' live':'')+(s._bad||!src(x)?' noimg':'');
     if(ad>3)c+=' far';
-    s.className=c;s.dataset.d=d;
-    s._e=s._e===undefined||e.classList.contains('now')?f:s._e+((f-s._e)%360+540)%360-180;   // jamais plus d'un demi-tour sur elle-même
-    s.style.transform='rotateY('+k*A+'deg) translateZ('+(cur&&!d?560:500)+'px) rotateY('+s._e.toFixed(1)+'deg)';
-    s.style.setProperty('--sh',cur?[0,.1,.3,.5,.66,.72,.76,.8][ad]:.5+ad*.07);
+    if(s.className!==c)s.className=c;
+    if(s._d!==d){s._d=d;s.dataset.d=d;s.style.zIndex=7-ad;}   // sans espace 3D commun, c'est l'ordre de dessin qui met les cartes de face devant
+    if(s._sh!==sh)s.style.setProperty('--sh',s._sh=sh);
+    s._f=cur&&!d;
+    s._e=s._e===undefined||nw?f:s._e+((f-s._e)%360+540)%360-180;   // jamais plus d'un demi-tour sur elle-même
   });
-  if(e.classList.contains('now')){void e.offsetWidth;e.classList.remove('now');}
+  return nw;
+}
+// Place à l'écran d'un anneau, y étages sous l'étage actif : le sol et chaque carte reçoivent leur transformation complète
+// (regard, hauteur dans la tour, tour d'anneau, avancée de la carte de face, angle propre). Le boîtier les fait glisser sans rien redessiner.
+function put(e,y){
+  const tr=(n,t)=>{if(n._t!==t)n.style.transform=n._t=t;},h=PRE+'translateY('+y*RH+'px) rotateY(';
+  tr(e._fl,PRE+'translateY('+(y*RH+146)+'px) rotateY('+(-e._r*A).toFixed(2)+'deg) rotateX(90deg)');
+  e._s.forEach((s,k)=>tr(s,h+((k-e._r)*A).toFixed(2)+'deg) translateZ('+(s._f?560:500)+'px) rotateY('+s._e.toFixed(1)+'deg)'));
 }
 const ringOf=o=>rings[(o%3+3)%3];
 const quand=at=>{
@@ -4409,36 +4601,56 @@ const quand=at=>{
   const j=Math.floor((d0.getTime()-new Date(at).setHours(0,0,0,0))/864e5),hm=pad2(d.getHours())+':'+pad2(d.getMinutes());
   return j<=0?'aujourd’hui à '+hm:j===1?'hier à '+hm:j<7?d.toLocaleDateString('fr-FR',{weekday:'long'})+' à '+hm:'le '+d.toLocaleDateString('fr-FR',{day:'numeric',month:'long'});
 };
-function drawUni(jump){
-  const N=H.rows.length,row=H.rows[H.o],L=items(),n=L.length,it=L[H.p],lv=live(it),pc=pct(it),at=it&&H.sec==='time'&&H.at.get(it),tag=q('#u-tag');
-  // Tour : trois anneaux à l'écran (l'étage actif, celui du dessus, celui du dessous), réutilisés à mesure que l'on monte ou descend
-  if(jump)lift.classList.add('now');
-  lift.style.transform='translateY('+(-H.o*RH)+'px)';
+// Tour : trois anneaux à l'écran (l'étage actif, celui du dessus, celui du dessous), réutilisés à mesure que l'on monte ou descend.
+// Un anneau qui vient de recevoir son étage est d'abord posé, sans glisser, là où il était par rapport à l'étage que l'on quitte ;
+// puis tous glissent ensemble vers leur place. lazy : ce qui est déjà dessiné glisse tout de suite, et le reste (étage voisin à
+// charger, cartes du fond) est dessiné à l'image suivante. Renvoie vrai s'il reste quelque chose à dessiner.
+function ringsDraw(jump,lazy){
+  const N=H.rows.length,lo=jump?H.o:H.lo,cold=H.cold,lz=lazy?cold?2:1:0,fresh=[];let more=0;
+  H.cold=0;
   rings.forEach(e=>e._use=0);
-  for(let o=H.o-1;o<=H.o+1;o++)if(o>=0&&o<N){const e=ringOf(o);e._use=1;e.hidden=false;ringSet(e,o,o===H.o,jump);}
+  for(let o=H.o-1;o<=H.o+1;o++)if(o>=0&&o<N){
+    const e=ringOf(o),cur=o===H.o;e._use=1;
+    if(lz&&!cur&&(lz>1||e._row!==H.rows[o])){e.hidden=true;if(jump)e._row=null;more=1;continue;}   // (dessin complet demandé : il le sera aussi à l'image suivante)
+    e._was=!e.hidden&&!cold;e.hidden=false;        // (_was : il était à l'écran, avec la place de son ancien étage)
+    if(ringSet(e,o,cur,jump,lz))fresh.push(e);
+    more=more||e._more;
+  }
   rings.forEach(e=>{if(!e._use){e.hidden=true;e._row=null;}});
-  if(jump){void lift.offsetWidth;lift.classList.remove('now');}
+  if(fresh.some(e=>e._was||lo!==H.o)){
+    fresh.forEach(e=>{e.classList.add('now');put(e,e._o-lo);});
+    void el.offsetWidth;
+    fresh.forEach(e=>e.classList.remove('now'));
+  }
+  rings.forEach(e=>e._use&&!e.hidden&&put(e,e._o-H.o));
+  if(jump||!more)H.lo=H.o;
+  return more;
+}
+function drawUni(jump,lazy){
+  const N=H.rows.length,row=H.rows[H.o],L=items(),n=L.length,it=L[H.p],lv=live(it),pc=pct(it),at=it&&H.sec==='time'&&H.at.get(it),tag=g('#u-tag');
+  if(ringsDraw(jump,lazy))after(()=>H.scr==='uni'&&ringsDraw());
+  fr.hidden=!it;
   // Colonne de gauche : les étages voisins, puis le titre de face
-  q('#u-orbs').innerHTML=!N?'':'<small>'+(N>1?'Étage '+pad2(H.o+1)+' / '+pad2(N)+' · haut / bas':'Un seul étage')+'</small>'
+  htm(g('#u-orbs'),!N?'':'<small>'+(N>1?'Étage '+pad2(H.o+1)+' / '+pad2(N)+' · haut / bas':'Un seul étage')+'</small>'
     +'<div class="u-o" data-o="'+(H.o-1)+'">'+(H.o>0?'▲ '+esc(H.rows[H.o-1].title):'')+'</div><div class="u-o on">'+esc(row.title)+'</div>'
-    +'<div class="u-o" data-o="'+(H.o+1)+'">'+(H.o<N-1?'▼ '+esc(H.rows[H.o+1].title):'')+'</div>';
-  tag.className=lv?'lv':'';q('#u-info').classList.toggle('lv',lv);
-  tag.innerHTML=(lv?'<span class="h2-eq"><i></i><i></i><i></i></span>':'')+'<span>'+(!it?SEC[H.sec]:lv?'En direct':it.seeAll?'Tout le rayon':it.isApp?'Application':it.ctry?'Pays':it.lock?'Verrouillé':it.series_id?'Série':'Film')
-    +(n?' · '+pad2(H.p+1)+' / '+pad2(n):'')+'</span>';
-  q('#u-tt').textContent=it?(it.seeAll?'Voir tout':it.title||''):H.sec==='list'?'Ta liste est vide':H.sec==='time'?'Rien de regardé pour l’instant':'Rien ici pour l’instant';
-  q('#u-sub').textContent=!it?(H.sec==='list'?'Maintiens OK sur un film, une série ou une chaîne, puis choisis « Favoris » : il apparaîtra ici.'
+    +'<div class="u-o" data-o="'+(H.o+1)+'">'+(H.o<N-1?'▼ '+esc(H.rows[H.o+1].title):'')+'</div>');
+  tag.classList.toggle('lv',lv);g('#u-info').classList.toggle('lv',lv);
+  txt(tag.lastChild,(!it?SEC[H.sec]:lv?'En direct':it.seeAll?'Tout le rayon':it.isApp?'Application':it.ctry?'Pays':it.lock?'Verrouillé':it.series_id?'Série':'Film')
+    +(n?' · '+pad2(H.p+1)+' / '+pad2(n):''));
+  txt(g('#u-tt'),it?(it.seeAll?'Voir tout':it.title||''):H.sec==='list'?'Ta liste est vide':H.sec==='time'?'Rien de regardé pour l’instant':'Rien ici pour l’instant');
+  txt(g('#u-sub'),!it?(H.sec==='list'?'Maintiens OK sur un film, une série ou une chaîne, puis choisis « Favoris » : il apparaîtra ici.'
       :H.sec==='time'?'Ce que tu regardes se rangera ici, du plus récent au plus ancien.':'Le catalogue se charge, ou ce rayon est vide.')
     :it.seeAll?[it.catLabel,it.count?nf(it.count)+' titres':''].filter(Boolean).join(' · ')
     :it.isApp?'Application installée'
     :it.ctry?(it.cur?'Pays affiché en ce moment · OK = voir ses chaînes':it.code?'OK = ne montrer que les chaînes de ce pays':'OK = montrer les chaînes de tous les pays')
     :it.lock?'OK = saisir le code parental · l’étage se referme quand on revient à l’accueil'
     :lv?[it.category,it.isGroup?it.variants.length+' qualités':''].filter(Boolean).join(' · ')
-    :[prettyCat(it),it.quality,pc>2?pc+' % vu':'',at?'Vu '+quand(at):''].filter(Boolean).join(' · ');
-  q('#u-plot').textContent=it&&!lv&&!it.seeAll&&!it.isApp?it.plot||'':'';
+    :[prettyCat(it),it.quality,pc>2?pc+' % vu':'',at?'Vu '+quand(at):''].filter(Boolean).join(' · '));
+  txt(g('#u-plot'),it&&!lv&&!it.seeAll&&!it.isApp?it.plot||'':'');
   // Chaîne : son écran de contrôle (logo, puis l'image du direct sur le boîtier) et son programme, après un court arrêt dessus
   const mk=lv?ikey(it):'';
   // (E.tok++ : une réponse du guide encore en route pour la chaîne précédente ne doit plus s'afficher ici)
-  if(mon._k!==mk){mon._k=mk;mon.hidden=!lv;mon.innerHTML=lv?pic(it,W)+'<b>'+esc(it.title||'')+'</b>':'';q('#u-epg').hidden=true;E.L=[];E.tok++;}
+  if(mon._k!==mk){mon._k=mk;mon.hidden=!lv;mon.innerHTML=lv?pic(it,W)+'<b>'+esc(it.title||'')+'</b>':'';g('#u-epg').hidden=true;E.L=[];E.tok++;}
   if(!overlay()){                                 // une fiche ouverte par-dessus garde son propre programme : la tour reprendra le sien à sa fermeture
     clearTimeout(H.dw);clearInterval(E.t);
     if(lv&&sure(it))H.dw=setTimeout(()=>{try{epg(it);}catch(e){}},600);
@@ -4451,16 +4663,23 @@ function drawUni(jump){
 }
 
 // ── Navigation ──────────────────────────────────────────────────────────
+// Plonger : l'accueil part à l'instant, la tour (longue à construire) arrive à l'image suivante, d'abord ses sept cartes de face
 function enter(sec,pos){
-  H.sec=sec;H.rows=rowsFor(sec);seek(pos||H.mem[sec]);
-  show('uni',1);draw(1);
+  land();
+  const go=led=>{H.sec=sec;H.rows=rowsFor(sec);seek(pos||H.mem[sec]);show('uni',1,led);draw(1,1);H.tl=performance.now();};   // (tl : la tour est posée)
+  if(H.scr==='home'&&!el.hidden&&!document.hidden){lead(1);after(()=>go(1));}else go();
 }
+// Remonter : la tour s'éloigne à l'instant, l'accueil revient à l'image suivante
 function goHome(quiet){
-  clearTimeout(H.dw);clearInterval(E.t);
-  try{localStorage.removeItem('pf_halo2_nav');}catch(e){}
-  if((H.rows[H.o]||{}).x)H.mem[H.sec]=null;       // quitter la tour referme l'étage adulte, et l'on n'y reviendra pas tout droit
-  xSet(false);
-  show('home',quiet?0:-1);counts();draw();preview();
+  land();
+  const go=led=>{
+    clearTimeout(H.dw);clearInterval(E.t);
+    try{localStorage.removeItem('pf_halo2_nav');}catch(e){}
+    if((H.rows[H.o]||{}).x)H.mem[H.sec]=null;     // quitter la tour referme l'étage adulte, et l'on n'y reviendra pas tout droit
+    xSet(false);
+    show('home',quiet?0:-1,led);counts();draw();preview();
+  };
+  if(!quiet&&H.scr==='uni'&&!el.hidden&&!document.hidden){stopPreview();lead(-1);after(()=>go(1));}else go();
 }
 function turn(dx){
   const n=items().length,now=Date.now(),e=ringOf(H.o);let p=H.p+dx;
@@ -4471,7 +4690,8 @@ function turn(dx){
 function orbit(o){
   if(!(o>=0&&o<H.rows.length)||o===H.o)return snd('end');     // hors de la tour (ou valeur illisible) : rien ne bouge
   const d=o>H.o?1:-1;
-  H.o=o;H.p=posOf(o);draw();sky.push(0,d);snd('orbit');            // chaque étage retrouve la place où on l'avait laissé
+  rings.forEach(e=>e.classList.remove('fast'));   // un anneau qui filait glisse d'un étage à l'allure des deux autres
+  H.o=o;H.p=posOf(o);draw(0,1);sky.push(0,d);snd('orbit');         // chaque étage retrouve la place où on l'avait laissé
 }
 function act(n){
   H.aim=n;
@@ -4500,6 +4720,7 @@ function pieDraw(){
     +P.map(a=>'<div class="p-a" data-a="'+a[0]+'"><small>'+a[1]+'</small><b>'+a[2]+'</b></div>').join('');
 }
 function pieOpen(){
+  land();
   const it=items()[H.p];
   if(H.scr!=='uni'||H.pie||!it||it.seeAll||it.isApp||it.ctry||it.lock)return;
   H.pie=it;stopPreview();pieDraw();q('#h2-pie').hidden=false;snd('pie');
@@ -4521,7 +4742,7 @@ function pieKey(t){
   }
 }
 // Avant tout geste de l'utilisateur : se remettre à jour, puis considérer que la position est désormais la sienne
-function touch(){sync();H.want=null;}
+function touch(){land();sync();H.want=null;calm(1);meter();}
 function key(t){
   touch();
   if(H.pie)return pieKey(t);
@@ -4550,12 +4771,16 @@ document.addEventListener('keydown',e=>{
   }
   if(e.key!=='Enter')return;
   if(e.repeat&&H.on&&!$('cos-pin').hidden)return eat(e);   // pavé du code : OK resté enfoncé ne valide rien
+  land();                                         // plongée en cours de pose : on est déjà dans la tour
   const now=Date.now(),here=mine()&&H.scr==='uni';
   if(okDown&&(e.repeat||now-okLast<700)){okLast=now;return eat(e);}   // touche tenue : rien de plus
   okDown=0;
   if(!here||H.pie)return;
   eat(e);
-  if(e.repeat||now-H.ts<500)return;               // OK encore tenu depuis l'écran précédent
+  // OK encore tenu depuis l'écran précédent, ou donné avant d'avoir pu voir la tour : sur un appareil lent, l'appui attend que la tour soit
+  // posée pour être traité. C'est l'heure de l'événement qui dit quand il a été donné (si elle est plausible ; sinon, l'heure du traitement).
+  const pn=performance.now(),et=e.timeStamp,tp=et>0&&et>pn-5e3&&et<=pn?et:pn;
+  if(e.repeat||now-H.ts<500||tp<H.tl+250)return;
   okDown=1;okLast=now;clearTimeout(okT);okT=setTimeout(()=>{okT=0;if(mine())safe(pieOpen);},450);
 },true);
 document.addEventListener('keyup',e=>{
@@ -4580,10 +4805,10 @@ function idle(){
 }
 function tick(){
   idle();
-  const d=new Date(),h=d.getHours(),v=$('nav-vpn'),k=q('.hm-k[data-c="0"]');
-  q('#h2-clock').textContent=pad2(h)+':'+pad2(d.getMinutes());
-  el.dataset.t=h<6?'nuit':h<12?'matin':h<18?'jour':h<22?'soir':'nuit';   // la teinte du ciel suit l'heure
-  k.textContent=v.textContent+' VPN';k.classList.toggle('vpn',v.classList.contains('vpn-on'));
+  const d=new Date(),h=d.getHours(),v=$('nav-vpn'),k=g('.hm-k[data-c="0"]'),t=h<6?'nuit':h<12?'matin':h<18?'jour':h<22?'soir':'nuit';
+  txt(g('#h2-clock'),pad2(h)+':'+pad2(d.getMinutes()));
+  if(el.dataset.t!==t)el.dataset.t=t;             // la teinte du ciel suit l'heure
+  txt(k,v.textContent+' VPN');k.classList.toggle('vpn',v.classList.contains('vpn-on'));
 }
 
 // ── Programme TV d'une chaîne : demandé au fournisseur, jamais inventé ──
@@ -4728,7 +4953,7 @@ gotoSection=function(s){
   // Accueil ou onglet (Retour depuis la recherche, les réglages, la grille…) : HALO 2 revient là où il était
   safe(()=>{showOnlyView('home-view');S.sec='home';if(!overlay())S.zone='halo';if(SEC[s])enter(s);else refresh();});
 };
-showOnlyView=function(id){O.view(id);if(H.on){el.hidden=id!=='home-view';if(el.hidden)stopPreview();}};
+showOnlyView=function(id){O.view(id);if(H.on){front(id==='home-view');if(el.hidden)stopPreview();}};
 renderTabHome=function(){
   if(!H.on)return O.home();
   safe(()=>{refresh();if(!el.hidden&&!overlay())S.zone='halo';});
@@ -4775,18 +5000,24 @@ resolveItem=function(f){
 // Le catalogue complet passe par ici avant que Cosmos n'en retire les chaînes adultes : on les garde pour l'étage verrouillé
 // (et on en garde une copie le temps de la séance : rechargée au retour du lecteur, la page démarre sur le cache, qui ne les a pas)
 saveCache=function(v,s,l){H.raw=(l||[]).filter(adult);try{sessionStorage.setItem('pf_h2_raw',JSON.stringify(H.raw));}catch(e){}return O.cache(v,s,l);};
-// Réglages : une ligne pour couper les sons à la télécommande (le bouton du bas ne s'atteint qu'à la souris ou au doigt)
+// Réglages, deux lignes de plus : les sons (le bouton du bas ne s'atteint qu'à la souris ou au doigt) et les effets, avec la cadence
+// réellement mesurée sur cet appareil pendant les derniers mouvements
 renderSettings=function(){
   O.rset();if(!H.on)return;
-  const d=document.createElement('div'),a=document.querySelector('.set-item[data-action="iface"]');
-  d.className='set-item';d.dataset.action='h2snd';
-  d.innerHTML='🔊 Sons de SINGULARITY<div class="set-desc">'+(sndOn()?'Actifs · OK pour les couper':'Coupés · OK pour les remettre')+'</div>';
-  if(a)a.after(d);else $('set-list').appendChild(d);
+  let a=document.querySelector('.set-item[data-action="iface"]');
+  const fx=lsGet('pf_h2_fx'),c=H.cad.slice().sort((x,y)=>x-y),
+    add=(k,h)=>{const d=document.createElement('div');d.className='set-item';d.dataset.action=k;d.innerHTML=h;if(a){a.after(d);a=d;}else $('set-list').appendChild(d);};
+  add('h2snd','🔊 Sons de SINGULARITY<div class="set-desc">'+(sndOn()?'Actifs · OK pour les couper':'Coupés · OK pour les remettre')+'</div>');
+  add('h2fx','✨ Effets de SINGULARITY<div class="set-desc">'+(fx==='max'?'Maximum : ciel toujours animé':fx==='lite'?'Légers : ciel fixe'
+    :'Automatique : ciel '+(sky.lite?'fixe, l’appareil ne suivait pas':'animé tant que l’appareil suit'))
+    +(c.length?' · mesuré : '+c[c.length>>1]+' images par seconde (de '+c[0]+' à '+c[c.length-1]+')':'')+' · OK pour changer</div>');
 };
 activateSetting=function(i){
-  const e=qAll('.set-item')[i];
-  if(!H.on||!e||e.dataset.action!=='h2snd')return O.aset(i);
-  sndFlip();renderSettings();focus();snd('move');
+  const e=qAll('.set-item')[i],k=H.on&&e?e.dataset.action:'',m=lsGet('pf_h2_fx');
+  if(k==='h2snd')sndFlip();
+  else if(k==='h2fx'){try{localStorage.setItem('pf_h2_fx',m==='lite'?'max':m==='max'?'':'lite');localStorage.removeItem('pf_h2_slow');localStorage.removeItem('pf_h2_slow1');}catch(_){}H.cad=[];sky.mode();}
+  else return O.aset(i);
+  renderSettings();focus();snd('move');
 };
 // Lecteur : lancer une lecture et recevoir de ses nouvelles (toutes les 15 secondes) sont des signes de vie pour l'étage adulte.
 // Une page restée cachée des heures, lecteur arrêté, n'en donne pas : au retour l'étage est refermé.
@@ -4800,8 +5031,7 @@ window.onAndroidPlayerClosed=function(){const r=O.done&&O.done.apply(this,argume
 
 // ── Démarrage ───────────────────────────────────────────────────────────
 try{
-  $('app').appendChild(el);
-  H.max=lsGet('pf_h2_fx')==='max';
+  $('app').appendChild(el);floors();
   // Image introuvable : d'abord l'adresse d'origine (taille non servie), puis la carte sans image
   el.addEventListener('error',e=>{
     const t=e.target,s=t.parentNode;
@@ -4825,7 +5055,7 @@ try{
   el.addEventListener('contextmenu',e=>{if(H.scr==='uni'&&!_toastZone&&e.target.closest('.u-s.front')){e.preventDefault();safe(()=>{touch();pieOpen();});}});   // souris : clic droit = actions rapides
   el.addEventListener('wheel',e=>{
     const n=Date.now();if(H.scr!=='uni'||H.pie||n-H.wh<140||_toastZone)return;
-    H.wh=n;safe(()=>{touch();turn((e.deltaY||e.deltaX)>0?1:-1);});
+    H.wh=n;safe(()=>{touch();if(H.scr==='uni')turn((e.deltaY||e.deltaX)>0?1:-1);});
   },{passive:true});
   // Écran tactile : doigt maintenu 0,45 s sur la carte de face = actions rapides (iOS n'envoie pas de « menu contextuel »)
   let tT=0;
@@ -4852,9 +5082,9 @@ try{
   document.documentElement.classList.add('halo2-on');
   H.on=true;
   _navRestored=true;                             // la reprise de position de Cosmos viserait ses rayons, masqués ici : HALO 2 a la sienne (restore)
-  el.hidden=!$('home-view').classList.contains('view-active');
+  front($('home-view').classList.contains('view-active'));
   if(!el.hidden){S.sec='home';if(!overlay())S.zone='halo';}
-  sky.start();refresh();tick();setInterval(()=>H.on&&safe(tick),3000);
+  refresh();tick();setInterval(()=>H.on&&safe(tick),3000);
   setInterval(()=>H.on&&safe(sync),400);         // catalogue complet arrivé en fond : la tour se remet à jour aussitôt (une simple comparaison le reste du temps)
   if(S.allItems.length)setTimeout(restoreNavPos,60);       // catalogue déjà là avant ce script
 }catch(e){H.on=true;off(e);}                     // démarrage raté : même repli qu'une panne, Cosmos reprend une zone qu'il connaît

@@ -8,27 +8,35 @@
    démarre pas, ou s'il tombe en panne, la page reste Nova, entièrement
    utilisable.
    Repère du calque : 1280×720, agrandi ×1,5 pour remplir #app (1920×1080).
-   Seuls transform et opacity sont animés (les seuls que le boîtier TV anime
-   sans redessiner).
+   Fluidité, trois règles : seuls transform et opacity sont animés (le boîtier
+   les anime sans rien redessiner) ; aucune pièce n'est imbriquée dans un
+   espace 3D commun (preserve-3d), chacune porte sa transformation complète
+   et se pose directement à l'écran ; rien n'est repeint pendant un mouvement.
    ═══════════════════════════════════════════════════════════════════════ */
 html.halo2-on #home-view,html.halo2-on #nav-search-outer,html.halo2-on #nav-items,html.halo2-on #nav-right{display:none!important}
 html.halo2-on .nav-logo,html.halo2-on .nav-logo svg{height:72px}
 html.halo2-on #bg{right:auto;bottom:auto;width:1920px;height:1080px}
+html.h2-front #bg{display:none}                 /* le calque du thème couvre tout l'écran : le fond de Nova, caché dessous, n'a plus à être dessiné */
 
-#h2{position:absolute;left:0;top:0;width:1280px;height:720px;transform:scale(1.5);transform-origin:0 0;z-index:16;overflow:hidden;
-  background:radial-gradient(ellipse 46% 42% at 76% 28%,rgba(91,127,240,.17),transparent 70%),radial-gradient(ellipse 70% 55% at 6% 96%,rgba(155,92,246,.12),transparent 60%),
-    radial-gradient(ellipse 40% 36% at 100% 100%,rgba(34,211,238,.09),transparent 70%),linear-gradient(180deg,#0a0e1a,#070a12 60%,#05070e)}
-/* La teinte du ciel suit l'heure : plus chaude le matin et le soir, plus froide la nuit */
-#h2::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 2s;
+#h2{position:absolute;left:0;top:0;width:1280px;height:720px;transform:scale(1.5);transform-origin:0 0;z-index:16;overflow:hidden;background:#070a12}
+/* Ciel animé : la toile #h2-gl, opaque, dessine elle-même tout le fond (dégradés, étoiles, cercles de la boussole) ; sous elle, un simple aplat.
+   Ciel fixe (.h2-lite : boîtier trop juste, ou réglage « Effets : légers ») ou pas de moteur 3D (.nogl) : la toile est retirée et le fond du calque
+   porte les mêmes dégradés, avec l'image des étoiles (--sky, posée par le script) fondue dedans. Plus rien n'est alors dessiné au repos. */
+#h2.h2-lite,#h2.nogl{background:var(--sky,none) 0 0/100% 100% no-repeat,
+    radial-gradient(ellipse 46% 42% at 76% 28%,rgba(91,127,240,.17),transparent 70%),radial-gradient(ellipse 70% 55% at 6% 96%,rgba(155,92,246,.12),transparent 60%),
+    radial-gradient(ellipse 40% 36% at 100% 100%,rgba(34,211,238,.09),transparent 70%),linear-gradient(180deg,#0a0e1a,#070a12 60%,#05070e) #070a12;
+  background-blend-mode:screen,normal,normal,normal,normal}
+/* La teinte du ciel suit l'heure : plus chaude le matin et le soir (ciel animé : la toile la dessine elle-même, voir back() dans le script) */
+#h2.h2-lite::before,#h2.nogl::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 2s;
   background:radial-gradient(ellipse 60% 50% at 20% 0%,rgba(255,170,90,.16),transparent 70%)}
 #h2[data-t="matin"]::before{opacity:.8}
 #h2[data-t="soir"]::before{opacity:1;background:radial-gradient(ellipse 60% 50% at 85% 0%,rgba(255,110,140,.15),transparent 70%)}
 #h2 small,#h2-top,#h2-bar,#u-tag,#h2-depth{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
 #h2 svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #h2-gl,.h2-stars{position:absolute;left:0;top:0;width:1280px;height:720px;pointer-events:none}
-.h2-stars{display:none;opacity:.8}
+.h2-stars{display:none;opacity:.8}                 /* étoiles de secours, semées par le script : seulement sans moteur 3D */
 #h2.nogl .h2-stars{display:block}
-#h2.nogl #h2-gl{display:none}
+#h2.nogl #h2-gl,#h2.h2-lite #h2-gl{display:none}
 
 /* Haut (thème, fil d'Ariane, heure), profondeur à droite, bas (Retour, aide, son) */
 #h2-top{position:absolute;left:214px;right:40px;top:12px;height:48px;display:flex;align-items:center;gap:16px;font-size:13px;z-index:5}
@@ -44,90 +52,104 @@ html.halo2-on #bg{right:auto;bottom:auto;width:1920px;height:1080px}
 #h2-snd{margin-left:auto}
 @media (hover:none) and (pointer:coarse){#h2-back{display:none}}   /* écran tactile : le bouton Retour rond de Nova est déjà à cet endroit */
 
-/* Écrans : plonger (l'ancien nous traverse, le nouveau arrive du fond) et remonter (l'inverse) */
+/* Écrans : plonger (l'accueil nous traverse, la tour sort du portail visé) et remonter (l'inverse). Seule la taille de l'écran est animée, et
+   les pièces de l'accueil s'effacent une à une : effacer un écran d'un bloc obligerait le boîtier à le redessiner à part à chaque image. */
 .h2-scr{position:absolute;inset:0}
-.z-in{animation:h2ZIn .52s cubic-bezier(.25,.6,.3,1)}
-.z-out{animation:h2ZOut .44s cubic-bezier(.4,0,1,1) forwards;pointer-events:none}
-.b-in{animation:h2BIn .52s cubic-bezier(.25,.6,.3,1)}
-.b-out{animation:h2BOut .44s cubic-bezier(.4,0,1,1) forwards;pointer-events:none}
-@keyframes h2ZIn{from{opacity:0;transform:scale(.4)}22%{opacity:0;transform:scale(.55)}to{opacity:1;transform:scale(1)}}
-@keyframes h2ZOut{from{opacity:1;transform:scale(1)}62%{opacity:0;transform:scale(2.3)}to{opacity:0;transform:scale(3)}}
-@keyframes h2BIn{from{opacity:0;transform:scale(2.6)}22%{opacity:0;transform:scale(2.1)}to{opacity:1;transform:scale(1)}}
-@keyframes h2BOut{from{opacity:1;transform:scale(1)}62%{opacity:0;transform:scale(.55)}to{opacity:0;transform:scale(.4)}}
+.z-in{animation:h2UIn .52s cubic-bezier(.25,.6,.3,1)}
+.b-out{animation:h2UOut .44s cubic-bezier(.4,0,1,1) forwards;pointer-events:none}
+.z-out{animation:h2HOut .44s cubic-bezier(.4,0,1,1) forwards;pointer-events:none}
+.b-in{animation:h2HIn .52s cubic-bezier(.25,.6,.3,1)}
+.z-out .hm-stage>:not(.hm-c):not(.hm-pulse){animation:h2FOut .44s cubic-bezier(.4,0,1,1) forwards}
+.b-in .hm-stage>:not(.hm-c):not(.hm-pulse){animation:h2FIn .52s cubic-bezier(.25,.6,.3,1)}
+/* Les bandes sombres du haut et du bas de la tour ne se voient que lorsqu'elle remplit l'écran : petite, elles dessineraient un rectangle */
+.z-in .u-veil{animation:h2FIn .52s cubic-bezier(.25,.6,.3,1)}
+.b-out .u-veil{animation:h2FOut .44s cubic-bezier(.4,0,1,1) forwards}
+@keyframes h2UIn{from{transform:scale(.04)}}
+@keyframes h2UOut{to{transform:scale(0)}}            /* jusqu'à rien : elle reste posée là un instant avant d'être rangée */
+@keyframes h2HOut{to{transform:scale(3)}}
+@keyframes h2HIn{from{transform:scale(2.6)}}
+@keyframes h2FOut{62%,to{opacity:0}}
+@keyframes h2FIn{from,22%{opacity:0}}
 .now,.now *{transition:none!important}
 
 /* ─── ACCUEIL : la boussole en relief ────────────────────────────────── */
-/* Un plateau en perspective qui penche vers le portail visé ; cercles, portails et orbe sont à des profondeurs différentes. */
-.hm-stage{position:absolute;inset:0;perspective:1100px;perspective-origin:640px 372px}
-.hm-plate{position:absolute;left:640px;top:372px;width:0;height:0;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
-.hm-c{position:absolute;left:calc(var(--s)/-2);top:calc(var(--s)/-2);width:var(--s);height:var(--s);border-radius:50%;pointer-events:none;
-  border:1px solid rgba(var(--accent-rgb),.16);transform:translateZ(var(--z))}
-.hm-c.d{border:1px dashed rgba(var(--accent-rgb),.3);animation:h2Spin 180s linear infinite}
-@keyframes h2Spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
-.hm-pulse{position:absolute;left:-100px;top:-100px;width:200px;height:200px;border-radius:50%;border:1px solid var(--accent);
-  opacity:.6;pointer-events:none;animation:h2Pulse 3.2s ease-in-out infinite}
-@keyframes h2Pulse{from,to{transform:translateZ(64px)}50%{transform:translateZ(64px) scale(1.09);opacity:.3}}
-#hm-needle{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .25s}
+/* Un plateau vu en perspective, qui penche vers le portail visé (--rx, --ry) ; portails, touches et orbe sont à des profondeurs différentes (--z).
+   Chaque pièce est centrée sur le milieu du plateau, puis posée par sa propre transformation : perspective, penché, place, profondeur. */
+.hm-stage{position:absolute;left:640px;top:372px;width:0;height:0;--rx:0deg;--ry:0deg}
+.hm-stage>*{position:absolute}
+.hm-p,.hm-k,.hm-orb,#hm-needle{will-change:transform;transition:transform .45s cubic-bezier(.2,.8,.2,1);
+  transform:perspective(1100px) rotateX(var(--rx)) rotateY(var(--ry)) translate3d(var(--x,0px),var(--y,0px),var(--z,0px)) rotate(var(--na,0deg))}
+/* Les cercles de la boussole. Ciel animé : c'est la toile du ciel qui les dessine (ils penchent, battent et plongent avec le plateau, sans calque
+   à eux). Ciel fixe ou pas de moteur 3D : les voici, à plat et immobiles, fondus dans l'image de fond (--f : leur taille vue en perspective). */
+.hm-c,.hm-pulse{display:none;border-radius:50%;pointer-events:none;transform:scale(var(--f,1))}
+#h2.h2-lite .hm-c,#h2.h2-lite .hm-pulse,#h2.nogl .hm-c,#h2.nogl .hm-pulse{display:block}
+.hm-c{left:calc(var(--s)/-2);top:calc(var(--s)/-2);width:var(--s);height:var(--s);border:1px solid rgba(var(--accent-rgb),.16)}
+.hm-c.d{border:1px dashed rgba(var(--accent-rgb),.3)}
+.hm-pulse{left:-100px;top:-100px;width:200px;height:200px;--f:1.062;border:1px solid var(--accent);opacity:.6}
+#hm-needle{left:0;top:0;width:0;height:0;--z:46px;pointer-events:none;transition:transform .45s cubic-bezier(.2,.8,.2,1),opacity .25s}
 #hm-needle b{position:absolute;left:-7px;top:-124px;width:14px;height:14px;border-radius:50%;background:var(--accent);box-shadow:0 0 14px 2px rgba(var(--accent-rgb),.8)}
-.hm-orb{position:absolute;left:-90px;top:-90px;width:180px;height:180px;border-radius:50%;cursor:pointer;
+.hm-orb{left:-90px;top:-90px;width:180px;height:180px;--z:70px;border-radius:50%;cursor:pointer;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
   background:radial-gradient(ellipse at 38% 30%,#7f8cff,#5b3fd4 52%,#1d1650);border:1px solid rgba(255,255,255,.18);
-  box-shadow:0 0 70px rgba(155,92,246,.5),0 0 140px rgba(34,211,238,.18);transform:translateZ(70px);
-  transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
-.hm-orb.on{border:3px solid #fff;transform:translateZ(140px);
-  box-shadow:0 0 0 7px rgba(var(--accent-rgb),.35),0 0 28px 4px rgba(var(--accent-rgb),.45),0 0 70px rgba(155,92,246,.5),0 0 140px rgba(34,211,238,.18)}
+  box-shadow:0 0 60px rgba(155,92,246,.5),0 0 90px rgba(34,211,238,.2)}
+.hm-orb.on{--z:140px;border:3px solid #fff;
+  box-shadow:0 0 0 7px rgba(var(--accent-rgb),.35),0 0 28px 4px rgba(var(--accent-rgb),.45),0 0 60px rgba(155,92,246,.5),0 0 90px rgba(34,211,238,.2)}
 .hm-orb b{font-size:19px;font-weight:700}
 #h2 .hm-orb small{color:rgba(255,255,255,.8);letter-spacing:.12em}
-.hm-p,.hm-k{position:absolute;display:flex;align-items:center;cursor:pointer;transform-style:preserve-3d;
-  border:1px solid rgba(255,255,255,.16);background:rgba(14,19,34,.8);
-  transition:transform .35s cubic-bezier(.2,.8,.2,1),background-color .25s,border-color .25s,box-shadow .25s}
-.hm-p{left:calc(var(--x) - 160px);top:calc(var(--y) - 52px);width:320px;height:104px;padding:0 20px;gap:14px;border-radius:52px;transform:translateZ(30px)}
+.hm-p,.hm-k{display:flex;align-items:center;cursor:pointer;border:1px solid rgba(255,255,255,.16);background:rgba(14,19,34,.8)}
+.hm-p{left:-160px;top:-52px;width:320px;height:104px;--z:30px;padding:0 20px;gap:14px;border-radius:52px}
 .hm-p b{display:block;font-size:21px;font-weight:700;white-space:nowrap}
 #h2 .hm-p small{display:block;margin-top:3px;letter-spacing:.06em;white-space:nowrap}
-.hm-k{left:calc(var(--x) - 84px);top:calc(var(--y) - 25px);width:168px;height:50px;justify-content:center;border-radius:25px;font-size:15px;font-weight:600;transform:translateZ(-50px)}
+.hm-k{left:-84px;top:-25px;width:168px;height:50px;--z:-50px;justify-content:center;border-radius:25px;font-size:15px;font-weight:600}
 .hm-k.vpn{color:#5ff0b4}
+/* La pièce visée s'allume d'un coup (un seul dessin) et avance vers nous en glissant */
 .hm-p.on,.hm-k.on{background:#fff;border-color:#fff;color:#0a0d18;
   box-shadow:0 0 0 7px rgba(var(--accent-rgb),.35),0 0 30px 6px rgba(var(--accent-rgb),.5)}
-.hm-p.on{transform:translateZ(150px)}
-.hm-k.on{transform:translateZ(110px)}
+.hm-p.on{--z:150px}
+.hm-k.on{--z:110px}
 #h2 .hm-p.on small{color:rgba(10,13,24,.66)}
-/* Trois vraies affiches du rayon dépassent du portail, décollées en profondeur ; elles s'écartent quand on le vise */
-.hm-fan{position:absolute;right:20px;top:17px;width:88px;height:70px;transform-style:preserve-3d;pointer-events:none}
+/* Trois vraies affiches du rayon dépassent du portail, en éventail ; elles s'écartent et grossissent quand on le vise */
+.hm-fan{position:absolute;right:20px;top:17px;width:88px;height:70px;pointer-events:none}
 .hm-fan img{position:absolute;top:0;width:47px;height:70px;border-radius:6px;object-fit:cover;background:#0e1322;
   border:1px solid rgba(255,255,255,.4);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
-.hm-fan img:nth-child(1){left:0;transform:translateZ(14px) rotate(-7deg)}
-.hm-fan img:nth-child(2){left:20px;transform:translateZ(30px)}
-.hm-fan img:nth-child(3){left:40px;transform:translateZ(46px) rotate(7deg)}
-.hm-p.on .hm-fan img:nth-child(1){transform:translateZ(30px) translateX(-12px) rotate(-12deg)}
-.hm-p.on .hm-fan img:nth-child(2){transform:translateZ(60px) translateY(-6px)}
-.hm-p.on .hm-fan img:nth-child(3){transform:translateZ(90px) translateX(12px) rotate(12deg)}
+.hm-fan img:nth-child(1){left:0;transform:translate(0,0) scale(1.01) rotate(-7deg)}
+.hm-fan img:nth-child(2){left:20px;transform:translate(0,0) scale(1.03) rotate(0deg)}
+.hm-fan img:nth-child(3){left:40px;transform:translate(0,0) scale(1.045) rotate(7deg)}
+.hm-p.on .hm-fan img:nth-child(1){transform:translate(-12px,0) scale(1.03) rotate(-12deg)}
+.hm-p.on .hm-fan img:nth-child(2){transform:translate(0,-6px) scale(1.07) rotate(0deg)}
+.hm-p.on .hm-fan img:nth-child(3){transform:translate(12px,0) scale(1.1) rotate(12deg)}
 .hm-p[data-c="1"] .hm-fan img{object-fit:contain;padding:5px}
 
 /* ─── UNIVERS : la tour d'anneaux ────────────────────────────────────── */
-/* Trois anneaux de 14 emplacements empilés dans le même espace 3D ; la tour monte et descend d'un étage (#u-lift). */
-#u-stage{position:absolute;left:280px;top:60px;width:880px;height:620px;perspective:1200px;perspective-origin:50% 36%}
-.u-tilt{position:absolute;left:440px;top:200px;width:0;height:0;transform-style:preserve-3d;transform:translateZ(-500px) rotateX(-11deg)}
-#u-lift,.u-ring,.u-rot{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}
-#u-lift{transition:transform .6s cubic-bezier(.2,.8,.2,1)}
-.u-rot{transition:transform .55s cubic-bezier(.2,.8,.2,1)}
-.u-fl{position:absolute;left:-536px;top:-536px;width:1072px;height:1072px;border-radius:50%;pointer-events:none;
-  border:2px dashed rgba(var(--accent-rgb),.16);transform:translateY(146px) rotateX(90deg)}
-.u-ring.cur .u-fl{border-color:rgba(var(--accent-rgb),.4);
-  background:radial-gradient(closest-side,rgba(var(--accent-rgb),.1) 40%,transparent 62%,transparent calc(82.4% - 1.5px),rgba(var(--accent-rgb),.22) calc(82.4% - 1px),rgba(var(--accent-rgb),.22) 82.4%,transparent calc(82.4% + .5px))}
-.u-s{position:absolute;left:-92px;top:-131px;width:184px;height:262px;border-radius:14px;overflow:hidden;cursor:pointer;
-  border:1px solid rgba(255,255,255,.2);background:#0e1322;
+/* Trois anneaux de 14 emplacements empilés. #u-stage est le centre de l'anneau actif ; chaque carte, chaque sol et le cadre de la carte de face
+   reçoivent du script leur transformation complète (perspective, inclinaison de la tour, étage, tour d'anneau) : voir put() dans halo2.js.
+   Sans espace 3D commun, l'ordre de dessin est donné par z-index : sols, cartes du fond, cartes de face, cadre. */
+#u-stage{position:absolute;left:720px;top:260px;width:0;height:0;z-index:0}
+.u-ring{position:absolute;left:0;top:0;width:0;height:0}
+/* Le sol de l'anneau actif (une toile dessinée une fois par le script) ; celui des étages voisins s'efface.
+   overflow:visible : une toile rogne d'office son dessin, et rogner un élément incliné coûte un dessin intermédiaire à chaque image */
+.u-fl{position:absolute;left:-536px;top:-536px;width:1072px;height:1072px;pointer-events:none;z-index:-1;opacity:0;overflow:visible;
   transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .45s}
-.fast .u-rot,.fast .u-s{transition-duration:.18s;transition-timing-function:linear}
-.u-s.front{border:2px solid #fff;box-shadow:0 0 0 5px rgba(var(--accent-rgb),.35),0 0 36px 6px rgba(var(--accent-rgb),.5)}
+.u-ring.cur .u-fl{opacity:1}
+/* Une carte ne rogne pas son contenu (image, ombre et nom portent eux-mêmes les coins arrondis) : rogner une carte tournée dans l'espace
+   obligerait le boîtier à la dessiner à part dès qu'elle a deux calques. */
+.u-s{position:absolute;left:-92px;top:-131px;width:184px;height:262px;border-radius:14px;cursor:pointer;will-change:transform;
+  border:1px solid rgba(255,255,255,.2);background:#0e1322;transition:transform .55s cubic-bezier(.2,.8,.2,1)}
+.fast .u-s,.fast .c-sh,.fast .u-fl{transition-duration:.18s;transition-timing-function:linear}
 .u-s.far{pointer-events:none}
-.u-s.off{opacity:0;pointer-events:none}
-.u-s img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.u-s.off{visibility:hidden}
+/* Le cadre lumineux de la carte de face : une pièce fixe, dessinée une fois, sous laquelle les cartes glissent */
+#u-fr{position:absolute;left:-92px;top:-131px;width:184px;height:262px;border-radius:14px;z-index:8;pointer-events:none;
+  border:2px solid #fff;box-shadow:0 0 0 5px rgba(var(--accent-rgb),.35),0 0 36px 6px rgba(var(--accent-rgb),.5)}
+.u-s img{position:absolute;inset:0;width:100%;height:100%;border-radius:13px;object-fit:cover}
 .u-s.live img,.u-s.app img{object-fit:contain;padding:26px 20px 70px}
 .u-s.noimg{background:linear-gradient(160deg,#27306a,#121829)}
 .u-s.noimg img{display:none}
 .u-s.noimg::before{content:attr(data-i);position:absolute;left:14px;top:8px;font-size:92px;font-weight:700;line-height:1;color:rgba(255,255,255,.26)}
-.c-sh{position:absolute;inset:0;background:#070a12;opacity:var(--sh,0);pointer-events:none;transition:opacity .45s}
-.c-n{display:none;position:absolute;left:0;right:0;bottom:0;padding:44px 14px 14px;font-size:15px;font-weight:700;line-height:1.2;
+/* L'ombre d'une carte (plus sombre à mesure qu'elle s'éloigne de la face) est un calque à part, en permanence : son opacité s'anime sans que la
+   carte soit redessinée. Un simple aplat, sans coins arrondis : le boîtier le pose sans image ni mémoire (ses coins, de la couleur du fond, ne se voient pas). */
+.c-sh{position:absolute;inset:0;background:#070a12;opacity:var(--sh,0);pointer-events:none;will-change:opacity;transition:opacity .45s}
+.c-n{display:none;position:absolute;left:0;right:0;bottom:0;max-height:100%;overflow:hidden;border-radius:0 0 13px 13px;padding:44px 14px 14px;font-size:15px;font-weight:700;line-height:1.2;
   background:linear-gradient(rgba(7,10,18,0),rgba(7,10,18,.92))}
 .u-s.noimg .c-n,.u-s.live .c-n,.u-s.app .c-n{display:block}
 .c-q{position:absolute;right:10px;top:10px;padding:2px 6px;border-radius:6px;background:rgba(7,10,18,.78);font-size:10px;font-weight:700;letter-spacing:.1em}
@@ -138,9 +160,10 @@ html.halo2-on #bg{right:auto;bottom:auto;width:1920px;height:1080px}
 .c-all.on b{box-shadow:0 0 0 3px #fff}        /* anneau des pays : le pays affiché */
 .c-all b{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;
   background:linear-gradient(135deg,var(--g1),var(--g2))}
-/* Le haut et le bas de la tour se fondent dans le noir : on devine les étages voisins sans qu'ils gênent la lecture */
-.u-veil{position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(180deg,#070a12 6%,rgba(7,10,18,0) 24%,rgba(7,10,18,0) 72%,rgba(5,7,14,.93) 95%)}
+/* Le haut et le bas de la tour se fondent dans le noir : on devine les étages voisins sans qu'ils gênent la lecture.
+   Deux bandes et non un voile plein écran : le milieu, transparent, n'a pas à être mélangé à l'image. */
+.u-veil{position:absolute;left:0;right:0;top:0;height:173px;pointer-events:none;background:linear-gradient(180deg,#070a12 25%,rgba(7,10,18,0))}
+.u-veil.b{top:auto;bottom:0;height:202px;background:linear-gradient(180deg,rgba(7,10,18,0),rgba(5,7,14,.93) 82%)}
 
 /* Colonne de gauche : étages voisins, écran de contrôle d'une chaîne, titre de face, programme */
 #u-info{position:absolute;left:40px;top:84px;width:240px}
@@ -153,6 +176,7 @@ html.halo2-on #bg{right:auto;bottom:auto;width:1920px;height:1080px}
 #u-mon b{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:12px;font-weight:600;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 10px}
 #u-tag{display:flex;align-items:center;gap:10px;font-size:12px;letter-spacing:.16em;color:var(--accent)}
 #u-tag.lv{color:#ff5577}
+#u-tag:not(.lv) .h2-eq{display:none}
 #u-tt{margin-top:10px;font-size:28px;font-weight:700;line-height:32px;max-height:96px;overflow:hidden}
 #u-sub{margin-top:8px;font-size:14px;line-height:20px;color:var(--dim)}
 #u-info.lv #u-tt,#u-info.lv #u-sub{white-space:nowrap;text-overflow:ellipsis}
@@ -212,9 +236,6 @@ html.halo2-on #bg{right:auto;bottom:auto;width:1920px;height:1080px}
 #h2-epg .e-r{display:flex;align-items:baseline;gap:22px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:22px}
 #h2-epg .e-r b{width:80px}
 #h2-epg .e-r small{flex:none;font-size:15px;color:var(--dim)}
-
-/* Boîtier trop juste (cadence mesurée par le script) : on garde la 3D, on retire le superflu */
-#h2.h2-lite .hm-c.d,#h2.h2-lite .hm-pulse{animation:none}
 
 /* Petits messages (« Ajouté à Ma liste ») : le bouton de la boîte ne sert qu'à la mise à jour, où Cosmos lui donne le focus */
 html.halo2-on #update-toast .t-btn:not(.foc){display:none}
