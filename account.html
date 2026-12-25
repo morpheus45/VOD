@@ -369,6 +369,14 @@
       // Initialiser le PIN parental
       initPinSection();
 
+      // Ouverte depuis un thème TV pour un code oublié (#code) : seule la carte du contrôle parental est montrée
+      if(location.hash === "#code"){
+        const keep = document.getElementById("pinSection").parentNode;
+        document.querySelectorAll("#pageContent > .card, .logout-wrap").forEach(el => { if(el !== keep) el.style.display = "none"; });
+        const pw = document.getElementById("pinPw");
+        if(pw) pw.focus();
+      }
+
       // Pré-sélectionner la région
       initRegionSelect();
 
@@ -393,13 +401,58 @@
             '<span style="font-size:20px">🔒</span>' +
             '<span style="font-size:13px;color:#6ef7b0;font-weight:600">Contrôle parental actif</span>' +
           '</div>' +
+          '<label>Code actuel</label>' +
+          '<input type="password" id="pinOld" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Code actuel" />' +
           '<label>Nouveau code (4 à 6 chiffres)</label>' +
           '<input type="password" id="pinNew" inputmode="numeric" maxlength="6" placeholder="Nouveau code" style="margin-bottom:14px" />' +
           '<div style="display:flex;gap:10px">' +
             '<button class="btn btn-primary" onclick="changePin()" style="flex:1">Modifier le code</button>' +
             '<button class="btn btn-danger" onclick="deletePin()" style="flex-shrink:0">Supprimer</button>' +
-          '</div>';
+          '</div>' +
+          '<form onsubmit="forgotPin();return false" style="margin-top:18px;padding-top:16px;border-top:1px solid rgba(255,255,255,.08)">' +
+            '<label>Code oublié : mot de passe du compte</label>' +
+            // new-password : le navigateur ne doit pas remplir ce champ tout seul avec le mot de passe enregistré, il doit être tapé
+            '<input type="password" id="pinPw" autocomplete="new-password" placeholder="Mot de passe du compte" />' +
+            '<button class="btn btn-secondary" id="pinPwBtn" style="width:100%">Effacer le code oublié</button>' +
+          '</form>';
       }
+    }
+
+    // Modifier ou supprimer le code demande le code actuel : 3 essais, puis une minute d'attente
+    // (pf_pin_w = « essais ratés|fin de l'attente », gardé sur l'appareil et partagé avec les thèmes TV).
+    function pinCheck(msg){
+      const old = document.getElementById("pinOld").value.trim(), now = Date.now();
+      const w = String(localStorage.getItem("pf_pin_w") || "0|0").split("|").map(Number);
+      const wait = Math.ceil((w[1] - now) / 1000), n = (w[0] || 0) + 1;
+      if(wait > 0){ showMsg(msg,"error","Trop d'essais : nouvel essai dans " + wait + " s."); return false; }
+      if(!old){ showMsg(msg,"error","Saisissez le code actuel."); return false; }
+      if(old === localStorage.getItem("pipsily_adult_pin")){ localStorage.setItem("pf_pin_w","0|0"); return true; }
+      localStorage.setItem("pf_pin_w", n > 2 ? "0|" + (now + 60000) : n + "|0");
+      showMsg(msg,"error", n > 2 ? "3 essais ratés : nouvel essai dans 1 minute." : "Code actuel incorrect · essai " + n + " sur 3.");
+      return false;
+    }
+
+    // Code oublié : le mot de passe du compte efface le code. Il est vérifié sur place, sans déconnecter l'appareil.
+    async function forgotPin(){
+      const msg = document.getElementById("pinMsg"), btn = document.getElementById("pinPwBtn");
+      const pw = document.getElementById("pinPw").value;
+      if(!pw){ showMsg(msg,"error","Saisissez le mot de passe du compte."); return; }
+      btn.disabled = true;
+      let r;
+      try{
+        const session = await A.getSession();
+        r = session ? await A.signIn(session.user.email, pw) : { error: { message: "session" } };
+      }catch(e){ r = { error: { message: String(e) } }; }
+      btn.disabled = false;
+      if(!r || r.error){
+        showMsg(msg,"error", /invalid/i.test(r && r.error.message || "") ? "Mot de passe incorrect." : "Vérification impossible pour le moment. Réessayez.");
+        return;
+      }
+      localStorage.removeItem("pipsily_adult_pin");
+      localStorage.removeItem("pf_pin_w");
+      sessionStorage.removeItem("pipsily_adult_unlocked");
+      showMsg(msg,"success","✓ Code parental effacé. Vous pouvez en créer un nouveau.");
+      setTimeout(() => initPinSection(), 800);
     }
 
     function createPin(){
@@ -417,13 +470,16 @@
       const pin = document.getElementById("pinNew").value.trim();
       const msg = document.getElementById("pinMsg");
       if(!/^\d{4,6}$/.test(pin)){ showMsg(msg,"error","Le code doit contenir 4 à 6 chiffres."); return; }
+      if(!pinCheck(msg)) return;
       localStorage.setItem("pipsily_adult_pin", pin);
       sessionStorage.removeItem("pipsily_adult_unlocked");
+      document.getElementById("pinOld").value = document.getElementById("pinNew").value = "";
       showMsg(msg,"success","✓ Code parental modifié.");
     }
 
     function deletePin(){
       const msg = document.getElementById("pinMsg");
+      if(!pinCheck(msg)) return;
       localStorage.removeItem("pipsily_adult_pin");
       sessionStorage.removeItem("pipsily_adult_unlocked");
       showMsg(msg,"success","Code parental supprimé.");
