@@ -14,12 +14,12 @@
 // Fonctions de Cosmos enveloppées plus bas (les originales restent appelables ici)
 const O={key:onKey,go:gotoSection,view:showOnlyView,home:renderTabHome,movies:renderTabMovies,shows:renderTabShows,live:renderTabLive,
   play:playMovie,tmdb:tmdbEnrich,rest:restoreNavPos,panel:openPanel,close:closePanel,res:resolveItem,prev:managePreview,build:buildPanel,
-  item:playItem,done:window.onAndroidPlayerClosed,toast:cosToast,cache:saveCache,rset:renderSettings,aset:activateSetting,save:savePin,cpin:closePin,par:openParental,pad:openPinPad};
+  item:playItem,done:window.onAndroidPlayerClosed,toast:cosToast,cache:saveCache,rset:renderSettings,aset:activateSetting,save:savePin,cpin:closePin,par:openParental,pad:openPinPad,sres:openSearchResults};
 const H={on:false,scr:'home',aim:4,na:0,sec:'',rows:[],o:0,p:0,mem:{},pos:{},sub:{},fan:{},at:new Map(),src:null,want:null,rest:0,wh:0,tt:0,ts:0,tk:0,
   pie:null,auto:null,dw:0,max:false,raw:null,x:false,act:Date.now()};
 let pinCb=null,pinT=false,pinAt=0,pinOk=0,pinW=null;   // code parental demandé : suite à donner s'il est bon, demande faite depuis la tour, pavé (r)ouvert à, dernier OK à, [essais ratés, fin de l'attente]
 // Boussole = grille 3×3 (case = ligne×3 + colonne) : portails en croix, « Demander » au centre, le reste aux coins
-const SEC={live:'TV en direct',movies:'Films',shows:'Séries',list:'Ma liste',time:'Fil du temps',apps:'Applications'};
+const SEC={live:'TV en direct',movies:'Films',shows:'Séries',list:'Ma liste',time:'Fil du temps',apps:'Applications',ask:'Demander'};
 const CELL={1:'live',3:'movies',5:'shows',7:'list',6:'apps',8:'time'};
 const XY={0:[-325,-192],1:[0,-196],2:[325,-192],3:[-338,0],4:[0,0],5:[338,0],6:[-325,192],7:[0,196],8:[325,192]};
 const ICON={1:'M3 7h18v12H3zM8 3l4 4 4-4',3:'M4 4h16v16H4zM4 9h16M4 15h16M9 4v16M15 4v16',5:'M4 6h16M4 12h16M4 18h10',
@@ -37,6 +37,7 @@ const fit=(i,w)=>{const u=src(i);return /^https:\/\/image\.tmdb\.org\/t\/p\/[^/]
 const pic=(i,w)=>{const u=fit(i,w),o=src(i);return u?'<img src="'+esc(u)+'"'+(u!==o?' data-f="'+esc(o)+'"':'')+' alt="" decoding="async">':'';};
 const items=()=>(H.rows[H.o]||{items:[]}).items;
 const nf=n=>Number(n).toLocaleString('fr-FR');
+const special=x=>!!(x.seeAll||x.ctry||x.lock||x.kb);   // cartes qui ne sont pas un titre : « Voir tout », pays, verrou, touche de « Demander »
 const lsGet=k=>{try{return localStorage.getItem(k);}catch(e){return null;}};
 try{const r=JSON.parse(sessionStorage.getItem('pf_h2_raw')||'null');if(Array.isArray(r))H.raw=r;}catch(e){}   // chaînes adultes de la séance (voir saveCache)
 // Contenu adulte = CATÉGORIE adulte : exactement celles que Cosmos cache déjà partout. Le titre ne compte pas (« Sex Education »
@@ -158,7 +159,7 @@ q('.h2-stars').style.cssText=(function(n,h,ws,r,seed){
 })(18,620,[530,710,890],1,11);
 
 // ── Sons : de courts bips synthétisés (coupables dans la barre du bas, et dans les Réglages à la télécommande) ──
-const SND={move:[880,880,.05],orbit:[520,660,.09],in:[260,880,.22],out:[880,260,.2],pie:[660,990,.12],end:[150,150,.09]};
+const SND={move:[880,880,.05],orbit:[520,660,.09],in:[260,880,.22],out:[880,260,.2],pie:[660,990,.12],end:[150,150,.09],key:[1180,1570,.04]};
 let ac=null;
 const sndOn=()=>lsGet('pf_h2_snd')!=='0';
 function sndFlip(){try{localStorage.setItem('pf_h2_snd',sndOn()?'0':'1');}catch(e){}}
@@ -188,9 +189,71 @@ function timeRows(){
   });
   return (c.length?[{title:'En cours',items:c}]:[]).concat(R.filter(r=>r.items.length));
 }
+// Demander : tout en haut, un anneau de touches qui ne propose que les lettres menant à un titre ; dessous, un étage de résultats par
+// type. ASK.t = le texte demandé (minuscules sans accents, comme la recherche de Cosmos), ASK.st = sa longueur avant chaque touche
+// choisie : « Effacer » revient d'un cran, lettres complétées d'office comprises. ASK.v = texte dicté, pas encore retouché ;
+// ASK.d = heure du dernier effacement.
+const ASK={t:'',st:[],v:false,d:0,dep:null,lv:null,m:new Map()};
+// Pour le texte t : les caractères qui peuvent le suivre (C), les titres dont un mot commence par lui (L), et si l'un d'eux s'arrête
+// là (end). Gardé par texte tant que le catalogue ne change pas ; un texte plus long ne relit que les titres du texte plus court.
+function asked(t){
+  if(ASK.dep!==S.allItems||ASK.lv!==S.liveItems){ASK.dep=S.allItems;ASK.lv=S.liveItems;ASK.m=new Map();}
+  let a=ASK.m.get(t),P,end=false;
+  if(a)return a;
+  for(let n=t.length-1;n>=0&&!P;n--)P=(ASK.m.get(t.slice(0,n))||{}).L;
+  const k=' '+t,C=new Set(),L=[],r=c=>c===' '?2:c<'a'?1:0;   // lettres, puis chiffres, puis l'espace
+  (P||S.allItems.concat(S.liveItems).filter(isClean)).forEach(x=>{
+    const n=' '+(x._nt||(x._nt=_normSearch(x.title)));
+    let i=n.indexOf(k);
+    if(i<0)return;
+    for(L.push(x);i>=0;i=n.indexOf(k,i+1)){const c=n[i+k.length];if(c)C.add(c);else end=true;}
+  });
+  ASK.m.set(t,a={C:[...C].sort((a,b)=>r(a)-r(b)||(a<b?-1:1)),L,end});
+  return a;
+}
+// Une seule suite possible, et aucun titre ne s'arrête là : elle est écrite d'office (les résultats restent exactement les mêmes)
+function fill(t){for(let a;(a=asked(t)).C.length===1&&!a.end;)t+=a.C[0];return t;}
+// Aucun titre ne commence par ce texte (voix mal comprise, mots dans le désordre) : la recherche tolérante de Cosmos, sans rien dessiner
+function fuzzy(t){const k=mkCard;mkCard=()=>document.createElement('i');try{doSearch(t);}finally{mkCard=k;}return S.gridItems.slice();}
+function askRows(){
+  const t=ASK.t,a=asked(t),K=ASK.v?'vr':'rows';
+  if(a[K])return a[K];
+  // Résultats : les titres qui commencent par le texte d'abord, puis les plus récents (l'ordre de la recherche de Cosmos). Texte dicté :
+  // la recherche tolérante de Cosmos ajoute les siens à la suite (texte à l'intérieur d'un mot, titre proche, catégorie), pour ne rien
+  // trouver de moins qu'elle ; elle répond seule quand aucun mot ne commence par le texte.
+  const P=t?a.L.map(x=>[x,x._nt.indexOf(t)?1:0]).sort((x,y)=>x[1]-y[1]||Number(y[0].added||0)-Number(x[0].added||0)).map(x=>x[0]):[],
+    F=t&&(ASK.v||!P.length)?[...new Set(P.concat(fuzzy(t)))]:P,
+    R=[['Films',x=>!live(x)&&!x.series_id,1],['Séries',x=>!live(x)&&!!x.series_id,1],['Chaînes',live]].map(g=>({title:g[0],items:g[2]?dedupeByTitle(F.filter(g[1])):F.filter(g[1])})).filter(r=>r.items.length),
+    n=R.reduce((s,r)=>s+r.items.length,0),nc=a.C.length,
+    plot=t?(n?'Bas = choisir parmi les résultats.':''):'L’anneau ne propose que les lettres qui mènent à un titre. Carte 🎙 ou OK maintenu = parler.',
+    key=(o,p)=>Object.assign({kb:1,plot:p||plot},o);
+  R.forEach(r=>{r.lab=r.title+' · '+nf(r.items.length);});
+  return a[K]=[{title:'Lettres',lab:t?'« '+t.toUpperCase()+' »':'Lettres',kb:1,tt:t?t.toUpperCase():'Que veux-tu voir\u00a0?',
+    sub:[t?(n?nf(n)+' résultat'+(n>1?'s':''):'Aucun résultat'):'',nc?nc+' touche'+(nc>1?'s':'')+' possible'+(nc>1?'s':''):t&&n?'Titre complet':''].filter(Boolean).join(' · '),
+    items:(t?[key({act:'del',title:'Effacer',ini:'⌫'},'OK = effacer la dernière lettre.')]:[])
+      .concat(a.C.map(c=>key({ch:c,title:c===' '?'Espace':c.toUpperCase(),ini:c===' '?'_':c.toUpperCase()})),key({act:'mic',title:'Parler',ini:'🎙'},'OK = dire ce que tu cherches.'))}].concat(R);
+}
+// Nouveau texte : les places retenues sur les étages de résultats n'ont plus de sens
+function askSet(t){ASK.t=t;for(const k in H.pos)if(!k.indexOf('ask|'))delete H.pos[k];}
+// Texte reçu d'un coup (la voix, ou celui d'avant la lecture, qui peut finir par une espace : sp) : « Effacer » le reprend lettre par lettre
+function askAll(t,sp){const n=_normSearch(t);askSet(n&&sp&&/ $/.test(t)?n+' ':n);ASK.st=[...Array(ASK.t.length).keys()];ASK.v=!!n;}
+// Entrer dans « Demander » : sur l'anneau de lettres, vide ; ou, avec un texte (la voix), sur ses résultats. On peut y arriver sans
+// aucun geste dans la tour (micro de la télécommande) : position retrouvée, actions rapides et étage adulte ne suivent pas.
+function ask0(t){touch();if(H.pie)pieClose();lock();askAll(t);enter('ask',{o:t?1:0});}
+// OK sur une touche : parler, effacer, ou écrire la lettre
+function type(it){
+  if(it.act==='mic')return openVoice();
+  ASK.v=false;
+  if(it.act){ASK.d=Date.now();askSet(ASK.t.slice(0,ASK.st.pop()||0));}else{ASK.st.push(ASK.t.length);askSet(fill(ASK.t+it.ch));}
+  H.rows=askRows();
+  // Une lettre écrite et plus aucune suite : on descend sur les résultats. Après « Effacer », on reste dessus pour effacer encore.
+  H.o=!it.act&&!asked(ASK.t).C.length&&H.rows.length>1?1:0;H.p=it.act||!ASK.t||H.o?0:1;
+  draw(1);snd(it.act?'move':'key');sky.kick(it.act?-.2:.2);
+}
 function rowsFor(sec){
   if(sec==='apps')return S.appItems.length?[{title:'Applications',items:S.appItems}]:[];
   if(sec==='time')return timeRows();
+  if(sec==='ask')return askRows();
   if(sec==='list'){
     const f=[...new Set(getFavs().map(resolveItem).filter(i=>i&&isClean(i)))];   // un même titre rangé par les deux interfaces n'apparaît qu'une fois
     return [['Poursuivre',inProgressItems()],['Mes favoris',f.filter(i=>!live(i))],['Chaînes favorites',f.filter(live)]]
@@ -239,11 +302,11 @@ function counts(){
   H.fan={1:lv.filter(src).slice(0,3),3:c[2],5:c[3],7:ls.filter(src).slice(0,3)};
 }
 // Une position se retient par le titre de l'étage et l'identité du titre : les rangs bougent dès que le catalogue ou les favoris changent
-const ikey=x=>x.seeAll?'*':x.isApp?'app:'+x.pkg:x.ctry?'pays:'+x.code:x.lock?'verrou':itemKey(x);
+const ikey=x=>x.seeAll?'*':x.isApp?'app:'+x.pkg:x.ctry?'pays:'+x.code:x.lock?'verrou':x.kb?'touche:'+(x.act||x.ch):itemKey(x);
 const pk=o=>H.sec+'|'+(H.rows[o]||{}).title;
 // La place retenue sur un étage ; l'anneau des pays, lui, s'ouvre toujours sur le pays affiché (at)
 const posOf=o=>{const r=H.rows[o]||{items:[0]};return Math.max(0,Math.min((r.at!==undefined?r.at:H.pos[pk(o)])|0,r.items.length-1));};
-function here(){const it=items()[H.p];return {t:(H.rows[H.o]||{}).title,k:it?ikey(it):'',o:H.o,p:H.p};}
+function here(){const it=items()[H.p];return {t:(H.rows[H.o]||{}).title,k:it?ikey(it):'',o:H.o,p:H.p,q:H.sec==='ask'?ASK.t:undefined,v:H.sec==='ask'&&ASK.v||undefined};}
 // Position retrouvée sur un catalogue encore partiel : la chaîne de face peut n'être qu'une remplaçante (ni aperçu ni programme pour elle)
 const sure=it=>!H.want||!H.want.k||ikey(it)===H.want.k;
 function seek(a){
@@ -284,6 +347,7 @@ function draw(jump){
   q('#h2-back').hidden=H.scr==='home';
   q('#h2-snd').textContent='Son : '+(sndOn()?'oui':'non');
   q('#h2-hint').textContent=H.scr==='home'?'Flèches = viser · Même flèche ou OK = plonger · OK au centre = demander'
+    :(H.rows[H.o]||{}).kb?'Gauche / droite = lettre · OK = écrire · Bas = résultats · OK maintenu = parler'
     :'Gauche / droite = tourner · Haut / bas = étage · OK = ouvrir · OK maintenu = actions';
 }
 function drawHome(){
@@ -301,10 +365,11 @@ function drawHome(){
   q('.hm-plate').style.transform='rotateX('+((H.aim/3|0)-1)*7+'deg) rotateY('+(H.aim%3-1)*-8+'deg)';
   SCR.home.style.transformOrigin=(640+XY[H.aim][0])+'px '+(372+XY[H.aim][1])+'px';   // plonger = entrer dans ce portail
 }
-const pct=x=>x&&!x.seeAll&&!x.isApp&&!x.ctry&&!x.lock&&!live(x)?progPct(x):0;      // part déjà vue d'un film ou d'une série
+const pct=x=>x&&!special(x)&&!x.isApp&&!live(x)?progPct(x):0;      // part déjà vue d'un film ou d'une série
 function card(x,pc){
   if(x.ctry)return '<span class="c-all'+(x.cur?' on':'')+'"><b>'+esc(x.ini)+'</b>'+esc(x.title)+(x.cur?'<small>Pays affiché</small>':'')+'</span><i class="c-sh"></i>';
   if(x.lock)return '<span class="c-all"><b>🔒</b>Code parental<small>OK pour ouvrir</small></span><i class="c-sh"></i>';
+  if(x.kb)return '<span class="c-all c-k"><b>'+esc(x.ini)+'</b>'+(x.ch>' '?'':esc(x.title))+'</span><i class="c-sh"></i>';
   if(x.seeAll)return '<span class="c-all"><b>→</b>Voir tout<small>'+(x.count?nf(x.count)+' titres':'tout afficher')+'</small></span><i class="c-sh"></i>';
   return pic(x,W)+'<span class="c-n">'+esc(x.title||'')+'</span>'
     +(x.quality&&!live(x)?'<b class="c-q'+(/4k|uhd/i.test(x.quality)?' k4':'')+'">'+esc(x.quality)+'</b>':'')
@@ -326,7 +391,7 @@ function ringSet(e,o,cur,jump){
     // Une carte n'est redessinée que si son titre ou sa progression a changé (retour de lecture)
     if(s._it!==x||s._pc!==pc){s._it=x;s._pc=pc;s._bad=0;s.innerHTML=x?card(x,pc):'';s.dataset.i=x?String(x.title||'?').trim().charAt(0).toUpperCase():'';}
     let c='u-s'+(cur&&!d?' front':'');
-    if(!x)c+=' off';else if(!x.seeAll&&!x.ctry&&!x.lock)c+=(x.isApp?' app':live(x)?' live':'')+(s._bad||!src(x)?' noimg':'');
+    if(!x)c+=' off';else if(x.kb)c+=' kb';else if(!special(x))c+=(x.isApp?' app':live(x)?' live':'')+(s._bad||!src(x)?' noimg':'');
     if(ad>3)c+=' far';
     s.className=c;s.dataset.d=d;
     s._e=s._e===undefined||e.classList.contains('now')?f:s._e+((f-s._e)%360+540)%360-180;   // jamais plus d'un demi-tour sur elle-même
@@ -336,6 +401,7 @@ function ringSet(e,o,cur,jump){
   if(e.classList.contains('now')){void e.offsetWidth;e.classList.remove('now');}
 }
 const ringOf=o=>rings[(o%3+3)%3];
+const lab=r=>r.lab||r.title;                       // nom affiché d'un étage (« Films · 12 » dans Demander)
 const quand=at=>{
   const d=new Date(at),d0=new Date();d0.setHours(0,0,0,0);
   const j=Math.floor((d0.getTime()-new Date(at).setHours(0,0,0,0))/864e5),hm=pad2(d.getHours())+':'+pad2(d.getMinutes());
@@ -352,14 +418,16 @@ function drawUni(jump){
   if(jump){void lift.offsetWidth;lift.classList.remove('now');}
   // Colonne de gauche : les étages voisins, puis le titre de face
   q('#u-orbs').innerHTML=!N?'':'<small>'+(N>1?'Étage '+pad2(H.o+1)+' / '+pad2(N)+' · haut / bas':'Un seul étage')+'</small>'
-    +'<div class="u-o" data-o="'+(H.o-1)+'">'+(H.o>0?'▲ '+esc(H.rows[H.o-1].title):'')+'</div><div class="u-o on">'+esc(row.title)+'</div>'
-    +'<div class="u-o" data-o="'+(H.o+1)+'">'+(H.o<N-1?'▼ '+esc(H.rows[H.o+1].title):'')+'</div>';
+    +'<div class="u-o" data-o="'+(H.o-1)+'">'+(H.o>0?'▲ '+esc(lab(H.rows[H.o-1])):'')+'</div><div class="u-o on">'+esc(lab(row))+'</div>'
+    +'<div class="u-o" data-o="'+(H.o+1)+'">'+(H.o<N-1?'▼ '+esc(lab(H.rows[H.o+1])):'')+'</div>';
   tag.className=lv?'lv':'';q('#u-info').classList.toggle('lv',lv);
-  tag.innerHTML=(lv?'<span class="h2-eq"><i></i><i></i><i></i></span>':'')+'<span>'+(!it?SEC[H.sec]:lv?'En direct':it.seeAll?'Tout le rayon':it.isApp?'Application':it.ctry?'Pays':it.lock?'Verrouillé':it.series_id?'Série':'Film')
-    +(n?' · '+pad2(H.p+1)+' / '+pad2(n):'')+'</span>';
-  q('#u-tt').textContent=it?(it.seeAll?'Voir tout':it.title||''):H.sec==='list'?'Ta liste est vide':H.sec==='time'?'Rien de regardé pour l’instant':'Rien ici pour l’instant';
+  tag.innerHTML=(lv?'<span class="h2-eq"><i></i><i></i><i></i></span>':'')+'<span>'+(!it?SEC[H.sec]:lv?'En direct':it.kb?'Demander':it.seeAll?'Tout le rayon':it.isApp?'Application':it.ctry?'Pays':it.lock?'Verrouillé':it.series_id?'Série':'Film')
+    +(n&&!(it&&it.kb)?' · '+pad2(H.p+1)+' / '+pad2(n):'')+'</span>';
+  q('#u-tt').classList.toggle('ask',!!(it&&it.kb));     // le texte demandé, suivi d'un curseur
+  q('#u-tt').textContent=it?(it.kb?row.tt:it.seeAll?'Voir tout':it.title||''):H.sec==='list'?'Ta liste est vide':H.sec==='time'?'Rien de regardé pour l’instant':'Rien ici pour l’instant';
   q('#u-sub').textContent=!it?(H.sec==='list'?'Maintiens OK sur un film, une série ou une chaîne, puis choisis « Favoris » : il apparaîtra ici.'
       :H.sec==='time'?'Ce que tu regardes se rangera ici, du plus récent au plus ancien.':'Le catalogue se charge, ou ce rayon est vide.')
+    :it.kb?row.sub
     :it.seeAll?[it.catLabel,it.count?nf(it.count)+' titres':''].filter(Boolean).join(' · ')
     :it.isApp?'Application installée'
     :it.ctry?(it.cur?'Pays affiché en ce moment · OK = voir ses chaînes':it.code?'OK = ne montrer que les chaînes de ce pays':'OK = montrer les chaînes de tous les pays')
@@ -387,11 +455,12 @@ function enter(sec,pos){
   H.sec=sec;H.rows=rowsFor(sec);seek(pos||H.mem[sec]);
   show('uni',1);draw(1);
 }
+// Quitter une tour (pour l'accueil, ou pour « Demander » par la voix) referme son étage adulte, et l'on n'y reviendra pas tout droit
+function lock(){if((H.rows[H.o]||{}).x)H.mem[H.sec]=null;xSet(false);}
 function goHome(quiet){
   clearTimeout(H.dw);clearInterval(E.t);
   try{localStorage.removeItem('pf_halo2_nav');}catch(e){}
-  if((H.rows[H.o]||{}).x)H.mem[H.sec]=null;       // quitter la tour referme l'étage adulte, et l'on n'y reviendra pas tout droit
-  xSet(false);
+  lock();
   show('home',quiet?0:-1);counts();draw();preview();
 }
 function turn(dx){
@@ -409,13 +478,13 @@ function act(n){
   H.aim=n;
   if(CELL[n])return enter(CELL[n]);
   drawHome();
-  if(n===4)gotoSection('search');else if(n===2)gotoSection('settings');else if(n===0)ouvrirVpn();
+  if(n===4)ask0();else if(n===2)gotoSection('settings');else if(n===0)ouvrirVpn();
 }
 // Ouvrir le titre de face : rayon complet, application, chaîne (lecture directe, choix de la qualité s'il y en a plusieurs) ou fiche
 function open(it){
   if(!it)return;stopPreview();
   if(it.lock)ask(()=>{xSet(true);refresh();snd('in');});   // étage adulte : le code d'abord
-  else if(it.ctry)pays(it.code);else openItem(it);
+  else if(it.kb)type(it);else if(it.ctry)pays(it.code);else openItem(it);
 }
 
 // ── Actions rapides (OK maintenu) : lire, fiche, favori, sans passer par la fiche ──
@@ -433,7 +502,9 @@ function pieDraw(){
 }
 function pieOpen(){
   const it=items()[H.p];
-  if(H.scr!=='uni'||H.pie||!it||it.seeAll||it.isApp||it.ctry||it.lock)return;
+  if(H.scr!=='uni'||H.pie||overlay()||!it)return;
+  if(it.kb)return openVoice();                     // sur une touche de « Demander » : parler
+  if(special(it)||it.isApp)return;
   H.pie=it;stopPreview();pieDraw();q('#h2-pie').hidden=false;snd('pie');
 }
 function pieClose(){H.pie=null;q('#h2-pie').hidden=true;preview();}
@@ -480,6 +551,15 @@ document.addEventListener('keydown',e=>{
   if(H.on&&/^\d$/.test(e.key)&&!$('cos-pin').hidden){   // pavé du code : un chiffre tapé (clavier, télécommande à chiffres) remplit la case et passe à la suivante
     S.pinDigits[S.pinPos]=+e.key;S.pinPos=Math.min(S.pinDigits.length-1,S.pinPos+1);renderPin();focus();return eat(e);
   }
+  // Demander, au clavier : la lettre tapée, si elle mène à un titre ; sur l'anneau de touches, la touche d'effacement efface (texte
+  // vide, ou étage de résultats : elle reste le Retour de Cosmos, sauf tenue enfoncée ou tapée une fois de trop juste après le dernier
+  // effacement). Le Retour de la télécommande, lui, n'arrive pas par cette touche.
+  const bs=e.key==='Backspace'&&(ASK.t||e.repeat||Date.now()-ASK.d<500)&&(H.rows[H.o]||{}).kb;
+  if((e.key.length===1||bs)&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&mine()&&H.scr==='uni'&&H.sec==='ask'&&!H.pie){
+    const c=bs?'del':e.key===' '?' ':_normSearch(e.key);
+    if(c){eat(e);safe(()=>{touch();const it=H.rows[0].items.find(x=>(x.act||x.ch)===c);if(it)type(it);else if(!bs)snd('end');});}
+    return;
+  }
   if(e.key!=='Enter')return;
   if(e.repeat&&H.on&&!$('cos-pin').hidden)return eat(e);   // pavé du code : OK resté enfoncé ne valide rien
   const now=Date.now(),here=mine()&&H.scr==='uni';
@@ -499,7 +579,7 @@ document.addEventListener('keyup',e=>{
 function restore(){
   if(H.rest)return;H.rest=1;
   let p=null,x=0;try{p=JSON.parse(localStorage.getItem('pf_halo2_nav')||'null');x=+sessionStorage.getItem('pf_h2_x')||0;}catch(e){}
-  if(p&&SEC[p.s]&&Date.now()-(p.ts||0)<3600000&&H.scr==='home'&&!el.hidden&&!overlay()){H.want=p;H.x=Date.now()-x<6e5;enter(p.s,p);}   // l'étage adulte ouvert avant la lecture le reste au retour
+  if(p&&SEC[p.s]&&Date.now()-(p.ts||0)<3600000&&H.scr==='home'&&!el.hidden&&!overlay()){if(p.s==='ask'){askAll(p.q,1);ASK.v=!!p.v&&ASK.v;}H.want=p;H.x=Date.now()-x<6e5;enter(p.s,p);}   // l'étage adulte ouvert avant la lecture le reste au retour
   else xSet(false);
 }
 // Étage adulte resté ouvert : 10 minutes après le dernier signe de vie (un geste, ou des nouvelles du lecteur, qui en donne toutes
@@ -656,9 +736,9 @@ onKey=function(t){
   safe(()=>key(t));
 };
 gotoSection=function(s){
-  if(!H.on||s==='search'||s==='settings'||s==='vpn'||s==='voice')return O.go(s);
-  // Accueil ou onglet (Retour depuis la recherche, les réglages, la grille…) : HALO 2 revient là où il était
-  safe(()=>{showOnlyView('home-view');S.sec='home';if(!overlay())S.zone='halo';if(SEC[s])enter(s);else refresh();});
+  if(!H.on||s==='settings'||s==='vpn'||s==='voice')return O.go(s);
+  // Accueil ou onglet (Retour depuis les réglages, la grille…) : HALO 2 revient là où il était ; la recherche de Cosmos = « Demander »
+  safe(()=>{showOnlyView('home-view');S.sec='home';if(!overlay())S.zone='halo';if(s==='search')ask0();else if(SEC[s])enter(s);else refresh();});
 };
 showOnlyView=function(id){O.view(id);if(H.on){el.hidden=id!=='home-view';if(el.hidden)stopPreview();}};
 renderTabHome=function(){
@@ -707,6 +787,11 @@ resolveItem=function(f){
 // Le catalogue complet passe par ici avant que Cosmos n'en retire les chaînes adultes : on les garde pour l'étage verrouillé
 // (et on en garde une copie le temps de la séance : rechargée au retour du lecteur, la page démarre sur le cache, qui ne les a pas)
 saveCache=function(v,s,l){H.raw=(l||[]).filter(adult);try{sessionStorage.setItem('pf_h2_raw',JSON.stringify(H.raw));}catch(e){}return O.cache(v,s,l);};
+// Ce que la voix a compris (ou une recherche lancée par Cosmos) arrive dans « Demander », sur ses résultats
+openSearchResults=function(t){
+  if(!H.on)return O.sres(t);
+  safe(()=>{shut();showOnlyView('home-view');S.sec='home';S.zone='halo';ask0(t);});
+};
 // Réglages : une ligne pour couper les sons à la télécommande (le bouton du bas ne s'atteint qu'à la souris ou au doigt)
 renderSettings=function(){
   O.rset();if(!H.on)return;
@@ -752,7 +837,7 @@ try{
     else if(t.closest('#h2-snd')){sndFlip();draw();snd('move');}
     else if(c)act(+c.dataset.c);
     else if(o)orbit(+o.dataset.o);
-    else if(s&&s._it){const r=s.closest('.u-ring'),d=+s.dataset.d;if(r._o!==H.o)orbit(r._o);else if(d)turn(d);else open(s._it);}
+    else if(s&&s._it){const r=s.closest('.u-ring'),d=+s.dataset.d;if(r._o!==H.o)orbit(r._o);else if(d&&!s._it.kb)turn(d);else open(s._it);}   // une touche de « Demander » s'écrit d'un clic, où qu'elle soit sur l'anneau
   }));
   el.addEventListener('contextmenu',e=>{if(H.scr==='uni'&&!_toastZone&&e.target.closest('.u-s.front')){e.preventDefault();safe(()=>{touch();pieOpen();});}});   // souris : clic droit = actions rapides
   el.addEventListener('wheel',e=>{
@@ -765,7 +850,7 @@ try{
   el.addEventListener('pointerdown',e=>{
     tEnd();tT=0;
     if(e.pointerType==='mouse'||H.scr!=='uni'||H.pie||_toastZone||!e.target.closest('.u-s.front'))return;
-    tT=setTimeout(()=>safe(()=>{touch();pieOpen();tT=H.pie?-1:0;}),450);
+    tT=setTimeout(()=>safe(()=>{touch();pieOpen();tT=H.pie||overlay()?-1:0;}),450);   // actions rapides ou fenêtre vocale ouvertes : le doigt qui se lève n'est pas un clic
   });
   el.addEventListener('pointerup',tEnd);el.addEventListener('pointercancel',tEnd);
   // Pavé du code à la souris ou au doigt : haut d'une case = +1, bas = −1, « Valider », un clic à côté = annuler

@@ -138,6 +138,13 @@ html.halo2-on #bg{right:auto;bottom:auto;width:1920px;height:1080px}
 .c-all.on b{box-shadow:0 0 0 3px #fff}        /* anneau des pays : le pays affiché */
 .c-all b{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;
   background:linear-gradient(135deg,var(--g1),var(--g2))}
+/* Demander : les touches de l'anneau de lettres (une grande lettre lumineuse par carte), et le curseur après le texte demandé */
+.u-s.kb{background:linear-gradient(165deg,rgba(var(--accent-rgb),.3),#0e1322 58%)}
+.c-k{gap:14px;font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.c-all.c-k b{width:auto;height:auto;border-radius:0;background:none;font-size:124px;line-height:1;color:#fff;text-shadow:0 0 30px rgba(var(--accent-rgb),.95)}
+#u-tt.ask{word-break:break-word}
+#u-tt.ask::after{content:"";display:inline-block;width:3px;height:26px;margin-left:5px;vertical-align:-3px;background:var(--accent);animation:h2Blink 1.1s steps(1) infinite}
+@keyframes h2Blink{50%{opacity:0}}
 /* Le haut et le bas de la tour se fondent dans le noir : on devine les étages voisins sans qu'ils gênent la lecture */
 .u-veil{position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(180deg,#070a12 6%,rgba(7,10,18,0) 24%,rgba(7,10,18,0) 72%,rgba(5,7,14,.93) 95%)}
