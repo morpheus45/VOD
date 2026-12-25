@@ -3066,20 +3066,37 @@ function openRegionPicker(){
 }
 
 // ── Contrôle parental ───────────────────────────────────────────────────
+// Modifier ou supprimer le code demande d'abord le code actuel, sur le même pavé : 3 essais, puis une minute d'attente
+// (pf_pin_w = « essais ratés|fin de l'attente », gardé sur l'appareil et partagé avec la page Compte).
+// Code oublié : la page Compte le remet à zéro avec le mot de passe du compte.
+const pinTry=()=>String(_lsGet('pf_pin_w')||'0|0').split('|').map(Number);
+function pinTrySet(n,t){try{localStorage.setItem('pf_pin_w',n+'|'+t);}catch(e){}}
 function openParental(){
   const on=!!_lsGet('pipsily_adult_pin');
   const items=on
-    ?[{label:'Modifier le code',value:'change'},{label:'Supprimer le code',value:'delete',danger:true}]
+    ?[{label:'Modifier le code',value:'change'},{label:'Supprimer le code',value:'delete',danger:true},{label:'Code oublié',value:'lost'}]
     :[{label:'Créer un code PIN',value:'create'}];
   openPicker('🔞 Contrôle parental',on?'Un code PIN protège les contenus adultes.':'Créez un code à 4 chiffres.',items,0,(it)=>{
-    if(it.value==='delete'){
+    if(it.value==='lost')location.href='./account.html#code';
+    else if(it.value==='delete')askPin(()=>{
       try{localStorage.removeItem('pipsily_adult_pin');}catch(e){}
-      closePicker();cosToast('Contrôle parental','Code supprimé');
-    }else{openPinPad();}
+      closePin();cosToast('Contrôle parental','Code supprimé');
+    });
+    else if(it.value==='change')askPin(()=>openPinPad());
+    else openPinPad();
   });
 }
+// Le pavé demande le code actuel (autant de cases qu'il a de chiffres : 4 ici, 4 à 6 sur la page Compte), puis appelle cb s'il est bon
+function askPin(cb){
+  const code=_lsGet('pipsily_adult_pin'),s=Math.ceil((pinTry()[1]-Date.now())/1000);
+  if(!code)return closePicker();
+  if(s>0)return cosToast('Contrôle parental','Trop d’essais : nouvel essai dans '+s+' s');
+  openPinPad();S.pinAsk=cb;S.pinDigits=Array(code.length).fill(0);
+  $('pin-title').textContent='Code actuel';renderPin();focus();
+}
 function openPinPad(){
-  S.pinDigits=[0,0,0,0];S.pinPos=0;
+  S.pinDigits=[0,0,0,0];S.pinPos=0;S.pinAsk=null;S.pinAt=Date.now();
+  $('pin-title').textContent='Nouveau code parental';$('pin-hint').textContent='';
   $('cos-picker').hidden=true;
   $('cos-pin').hidden=false;
   S.zone='pin';renderPin();focus();
@@ -3092,9 +3109,19 @@ function renderPin(){
     wrap.appendChild(c);
   });
 }
-function closePin(){$('cos-pin').hidden=true;S.zone='settings';renderSettings();focus();}
+function closePin(){S.pinAsk=null;$('cos-pin').hidden=true;S.zone='settings';renderSettings();focus();}
 function savePin(){
-  const code=(S.pinDigits||[]).join('');
+  // OK resté enfoncé : la touche se répète toute seule. Un OK donné moins de 0,7 s après l'ouverture du pavé, ou moins de 0,4 s
+  // après le précédent, ne valide rien : sinon l'appui qui ouvre le pavé enregistrerait le code 0000, ou compterait trois essais.
+  const now=Date.now(),held=now-S.pinAt<700||now-(S.pinOk||0)<400,code=(S.pinDigits||[]).join(''),cb=S.pinAsk,n=(pinTry()[0]||0)+1;
+  S.pinOk=now;
+  if(held)return;
+  if(cb){
+    if(code===_lsGet('pipsily_adult_pin')){pinTrySet(0,0);S.pinAsk=null;cb();}
+    else if(n>2){pinTrySet(0,now+6e4);closePin();cosToast('Contrôle parental','3 essais ratés : nouvel essai dans 1 minute');}
+    else{pinTrySet(n,0);S.pinAt=now;S.pinDigits.fill(0);S.pinPos=0;renderPin();focus();$('pin-hint').textContent='Code incorrect · essai '+n+' sur 3';}
+    return;
+  }
   if(!/^\d{4}$/.test(code)){cosToast('Contrôle parental','Code invalide');return;}
   try{localStorage.setItem('pipsily_adult_pin',code);}catch(e){}
   closePin();cosToast('Contrôle parental','Code enregistré ✓');

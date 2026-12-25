@@ -14,10 +14,10 @@
 // Fonctions de Cosmos enveloppées plus bas (les originales restent appelables ici)
 const O={key:onKey,go:gotoSection,view:showOnlyView,home:renderTabHome,movies:renderTabMovies,shows:renderTabShows,live:renderTabLive,
   play:playMovie,tmdb:tmdbEnrich,rest:restoreNavPos,panel:openPanel,close:closePanel,res:resolveItem,prev:managePreview,build:buildPanel,
-  item:playItem,done:window.onAndroidPlayerClosed,toast:cosToast,cache:saveCache,rset:renderSettings,aset:activateSetting,save:savePin,cpin:closePin,par:openParental,pad:openPinPad,sres:openSearchResults};
+  item:playItem,done:window.onAndroidPlayerClosed,toast:cosToast,cache:saveCache,rset:renderSettings,aset:activateSetting,save:savePin,cpin:closePin,pad:openPinPad,sres:openSearchResults};
 const H={on:false,scr:'home',aim:4,na:0,sec:'',rows:[],o:0,lo:0,p:0,mem:{},pos:{},sub:{},fan:{},at:new Map(),src:null,want:null,rest:0,wh:0,tt:0,ts:0,tl:0,tk:0,
   pie:null,auto:null,dw:0,max:false,raw:null,x:false,act:Date.now(),cad:[],dv:null,cold:0};
-let pinCb=null,pinT=false,pinAt=0,pinOk=0,pinW=null;   // code parental demandé : suite à donner s'il est bon, demande faite depuis la tour, pavé (r)ouvert à, dernier OK à, [essais ratés, fin de l'attente]
+let pinCb=null,pinT=false,pinAt=0,pinOk=0;   // code parental demandé : suite à donner s'il est bon, demande faite depuis la tour, pavé (r)ouvert à, dernier OK à
 // Boussole = grille 3×3 (case = ligne×3 + colonne) : portails en croix, « Demander » au centre, le reste aux coins
 const SEC={live:'TV en direct',movies:'Films',shows:'Séries',list:'Ma liste',time:'Fil du temps',apps:'Applications',ask:'Demander'};
 const CELL={1:'live',3:'movies',5:'shows',7:'list',6:'apps',8:'time'};
@@ -917,12 +917,12 @@ function preview(){
 }
 
 // ── Code parental ───────────────────────────────────────────────────────
-// Le pavé des Réglages (qui crée le code) sert aussi à le DEMANDER : pour ouvrir l'étage adulte, et avant de modifier ou supprimer le code.
-// Essais ratés et fin de l'attente, gardés sur l'appareil : recharger l'appli ne donne pas de nouveaux essais
-const pw=()=>pinW||(pinW=String(lsGet('pf_h2_w')||'0|0').split('|').map(Number));
-function pwSet(n,t){pinW=[n,t];try{localStorage.setItem('pf_h2_w',n+'|'+t);}catch(e){}}
+// Le pavé des Réglages (qui crée le code) sert aussi à le DEMANDER pour ouvrir l'étage adulte. Avant de modifier ou supprimer le code,
+// c'est Cosmos qui demande le code actuel (askPin), dans tous les thèmes.
+// Essais ratés et fin de l'attente : le compteur de Cosmos (pinTry, gardé sur l'appareil), le même pour l'étage adulte, les Réglages
+// et la page Compte. Recharger l'appli ou changer d'écran ne donne pas de nouveaux essais.
 function ask(cb){
-  const w=(pw()[1]||0)-Date.now();
+  const w=(pinTry()[1]||0)-Date.now();
   if(!pin())return refresh();                      // code supprimé entre-temps : l'étage adulte disparaît
   if(w>0)return cosToast('Code parental','Trop d’essais : nouvel essai dans '+Math.ceil(w/1000)+' s');
   pinT=!el.hidden;openPinPad();pinCb=cb;
@@ -931,22 +931,20 @@ function ask(cb){
 }
 // Fin d'une demande : la tour reprend la main, ou Cosmos referme comme il le fait dans les Réglages
 function pinOut(){pinCb=null;if(pinT){$('cos-pin').hidden=true;S.zone='halo';}else O.cpin();}
-openPinPad=function(){O.pad();pinCb=null;pinAt=Date.now();$('pin-title').textContent=H.on?'Nouveau code parental':'Code parental';$('pin-hint').textContent='';};
+openPinPad=function(){O.pad();pinCb=null;pinAt=Date.now();};
 closePin=function(){if(pinCb)pinOut();else O.cpin();};
 savePin=function(){
   // OK resté enfoncé : la touche se répète toute seule (après 0,4 à 0,7 s, puis plusieurs fois par seconde). Ces répétitions ne
   // valident rien : sinon l'appui qui ouvre le pavé brûlerait aussitôt les trois essais, ou créerait le code 0000. Le clavier les
   // signale (elles sont arrêtées plus haut) ; la télécommande du boîtier peut-être pas, d'où ces deux délais.
-  const cb=pinCb,now=Date.now(),held=now-pinAt<700||now-pinOk<400,n=(pw()[0]||0)+1;
+  const cb=pinCb,now=Date.now(),held=now-pinAt<700||now-pinOk<400,n=(pinTry()[0]||0)+1;
   pinOk=now;
   if(held)return;
-  if(!cb){O.save();return xSet(false);}            // code créé ou changé : l'étage adulte se referme
-  if(S.pinDigits.join('')===pin()){pwSet(0,0);pinOut();cb();}
-  else if(n>2){pwSet(0,now+6e4);pinOut();cosToast('Code parental','3 essais ratés : nouvel essai dans 1 minute');}
-  else{pinAt=now;pwSet(n,0);S.pinDigits.fill(0);S.pinPos=0;renderPin();focus();$('pin-hint').textContent='Code incorrect · essai '+n+' sur 3';}
+  if(!cb){O.save();return xSet(false);}            // pavé des Réglages (code actuel demandé par Cosmos, code créé ou changé) : l'étage adulte se referme
+  if(S.pinDigits.join('')===pin()){pinTrySet(0,0);pinOut();cb();}
+  else if(n>2){pinTrySet(0,now+6e4);pinOut();cosToast('Code parental','3 essais ratés : nouvel essai dans 1 minute');}
+  else{pinAt=now;pinTrySet(n,0);S.pinDigits.fill(0);S.pinPos=0;renderPin();focus();$('pin-hint').textContent='Code incorrect · essai '+n+' sur 3';}
 };
-// Modifier ou supprimer le code : il faut d'abord le connaître, sinon l'étage adulte s'ouvrirait en deux gestes
-openParental=function(){if(H.on&&pin())ask(O.par);else O.par();};
 
 // ── Branchement sur Cosmos ──────────────────────────────────────────────
 onKey=function(t){
