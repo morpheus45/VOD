@@ -1,0 +1,229 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   PIPSILY — thème SINGULARITY (TV, télécommande) : espace 3D, tour d'anneaux
+   (nom affiché ; nom de travail dans le code : HALO 2, halo2, #h2)
+   S'applique PAR-DESSUS Nova (mêmes couleurs, mêmes fenêtres). L'accueil et
+   les rayons de Nova sont remplacés par le calque #h2, dessiné par
+   scripts/halo2/halo2.js. Tout ce qui masque ou retouche Nova est sous
+   html.halo2-on, classe posée par ce script une fois démarré : s'il ne
+   démarre pas, ou s'il tombe en panne, la page reste Nova, entièrement
+   utilisable.
+   Repère du calque : 1280×720, agrandi ×1,5 pour remplir #app (1920×1080).
+   Seuls transform et opacity sont animés (les seuls que le boîtier TV anime
+   sans redessiner).
+   ═══════════════════════════════════════════════════════════════════════ */
+html.halo2-on #home-view,html.halo2-on #nav-search-outer,html.halo2-on #nav-items,html.halo2-on #nav-right{display:none!important}
+html.halo2-on .nav-logo,html.halo2-on .nav-logo svg{height:72px}
+html.halo2-on #bg{right:auto;bottom:auto;width:1920px;height:1080px}
+
+#h2{position:absolute;left:0;top:0;width:1280px;height:720px;transform:scale(1.5);transform-origin:0 0;z-index:16;overflow:hidden;
+  background:radial-gradient(ellipse 46% 42% at 76% 28%,rgba(91,127,240,.17),transparent 70%),radial-gradient(ellipse 70% 55% at 6% 96%,rgba(155,92,246,.12),transparent 60%),
+    radial-gradient(ellipse 40% 36% at 100% 100%,rgba(34,211,238,.09),transparent 70%),linear-gradient(180deg,#0a0e1a,#070a12 60%,#05070e)}
+/* La teinte du ciel suit l'heure : plus chaude le matin et le soir, plus froide la nuit */
+#h2::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 2s;
+  background:radial-gradient(ellipse 60% 50% at 20% 0%,rgba(255,170,90,.16),transparent 70%)}
+#h2[data-t="matin"]::before{opacity:.8}
+#h2[data-t="soir"]::before{opacity:1;background:radial-gradient(ellipse 60% 50% at 85% 0%,rgba(255,110,140,.15),transparent 70%)}
+#h2 small,#h2-top,#h2-bar,#u-tag,#h2-depth{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+#h2 svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#h2-gl,.h2-stars{position:absolute;left:0;top:0;width:1280px;height:720px;pointer-events:none}
+.h2-stars{display:none;opacity:.8}
+#h2.nogl .h2-stars{display:block}
+#h2.nogl #h2-gl{display:none}
+
+/* Haut (thème, fil d'Ariane, heure), profondeur à droite, bas (Retour, aide, son) */
+#h2-top{position:absolute;left:214px;right:40px;top:12px;height:48px;display:flex;align-items:center;gap:16px;font-size:13px;z-index:5}
+#h2-top b{color:var(--accent)}
+#h2-clock{margin-left:auto;color:var(--text)}
+#h2-depth{position:absolute;right:40px;top:84px;display:flex;flex-direction:column;align-items:flex-end;gap:10px;font-size:10px;z-index:5;pointer-events:none}
+#h2-depth span{display:flex;align-items:center;gap:8px}
+#h2-depth span.on{color:var(--accent2)}
+#h2-depth i{height:2px;background:currentColor}
+#h2-bar{position:absolute;left:40px;right:40px;bottom:22px;height:44px;display:flex;align-items:center;gap:18px;font-size:12px;letter-spacing:.1em;z-index:5}
+#h2-back,#h2-snd{flex:none;height:44px;padding:0 18px;display:flex;align-items:center;border-radius:22px;cursor:pointer;
+  border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:var(--text)}
+#h2-snd{margin-left:auto}
+@media (hover:none) and (pointer:coarse){#h2-back{display:none}}   /* écran tactile : le bouton Retour rond de Nova est déjà à cet endroit */
+
+/* Écrans : plonger (l'ancien nous traverse, le nouveau arrive du fond) et remonter (l'inverse) */
+.h2-scr{position:absolute;inset:0}
+.z-in{animation:h2ZIn .52s cubic-bezier(.25,.6,.3,1)}
+.z-out{animation:h2ZOut .44s cubic-bezier(.4,0,1,1) forwards;pointer-events:none}
+.b-in{animation:h2BIn .52s cubic-bezier(.25,.6,.3,1)}
+.b-out{animation:h2BOut .44s cubic-bezier(.4,0,1,1) forwards;pointer-events:none}
+@keyframes h2ZIn{from{opacity:0;transform:scale(.4)}22%{opacity:0;transform:scale(.55)}to{opacity:1;transform:scale(1)}}
+@keyframes h2ZOut{from{opacity:1;transform:scale(1)}62%{opacity:0;transform:scale(2.3)}to{opacity:0;transform:scale(3)}}
+@keyframes h2BIn{from{opacity:0;transform:scale(2.6)}22%{opacity:0;transform:scale(2.1)}to{opacity:1;transform:scale(1)}}
+@keyframes h2BOut{from{opacity:1;transform:scale(1)}62%{opacity:0;transform:scale(.55)}to{opacity:0;transform:scale(.4)}}
+.now,.now *{transition:none!important}
+
+/* ─── ACCUEIL : la boussole en relief ────────────────────────────────── */
+/* Un plateau en perspective qui penche vers le portail visé ; cercles, portails et orbe sont à des profondeurs différentes. */
+.hm-stage{position:absolute;inset:0;perspective:1100px;perspective-origin:640px 372px}
+.hm-plate{position:absolute;left:640px;top:372px;width:0;height:0;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.hm-c{position:absolute;left:calc(var(--s)/-2);top:calc(var(--s)/-2);width:var(--s);height:var(--s);border-radius:50%;pointer-events:none;
+  border:1px solid rgba(var(--accent-rgb),.16);transform:translateZ(var(--z))}
+.hm-c.d{border:1px dashed rgba(var(--accent-rgb),.3);animation:h2Spin 180s linear infinite}
+@keyframes h2Spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.hm-pulse{position:absolute;left:-100px;top:-100px;width:200px;height:200px;border-radius:50%;border:1px solid var(--accent);
+  opacity:.6;pointer-events:none;animation:h2Pulse 3.2s ease-in-out infinite}
+@keyframes h2Pulse{from,to{transform:translateZ(64px)}50%{transform:translateZ(64px) scale(1.09);opacity:.3}}
+#hm-needle{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .25s}
+#hm-needle b{position:absolute;left:-7px;top:-124px;width:14px;height:14px;border-radius:50%;background:var(--accent);box-shadow:0 0 14px 2px rgba(var(--accent-rgb),.8)}
+.hm-orb{position:absolute;left:-90px;top:-90px;width:180px;height:180px;border-radius:50%;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  background:radial-gradient(ellipse at 38% 30%,#7f8cff,#5b3fd4 52%,#1d1650);border:1px solid rgba(255,255,255,.18);
+  box-shadow:0 0 70px rgba(155,92,246,.5),0 0 140px rgba(34,211,238,.18);transform:translateZ(70px);
+  transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
+.hm-orb.on{border:3px solid #fff;transform:translateZ(140px);
+  box-shadow:0 0 0 7px rgba(var(--accent-rgb),.35),0 0 28px 4px rgba(var(--accent-rgb),.45),0 0 70px rgba(155,92,246,.5),0 0 140px rgba(34,211,238,.18)}
+.hm-orb b{font-size:19px;font-weight:700}
+#h2 .hm-orb small{color:rgba(255,255,255,.8);letter-spacing:.12em}
+.hm-p,.hm-k{position:absolute;display:flex;align-items:center;cursor:pointer;transform-style:preserve-3d;
+  border:1px solid rgba(255,255,255,.16);background:rgba(14,19,34,.8);
+  transition:transform .35s cubic-bezier(.2,.8,.2,1),background-color .25s,border-color .25s,box-shadow .25s}
+.hm-p{left:calc(var(--x) - 160px);top:calc(var(--y) - 52px);width:320px;height:104px;padding:0 20px;gap:14px;border-radius:52px;transform:translateZ(30px)}
+.hm-p b{display:block;font-size:21px;font-weight:700;white-space:nowrap}
+#h2 .hm-p small{display:block;margin-top:3px;letter-spacing:.06em;white-space:nowrap}
+.hm-k{left:calc(var(--x) - 84px);top:calc(var(--y) - 25px);width:168px;height:50px;justify-content:center;border-radius:25px;font-size:15px;font-weight:600;transform:translateZ(-50px)}
+.hm-k.vpn{color:#5ff0b4}
+.hm-p.on,.hm-k.on{background:#fff;border-color:#fff;color:#0a0d18;
+  box-shadow:0 0 0 7px rgba(var(--accent-rgb),.35),0 0 30px 6px rgba(var(--accent-rgb),.5)}
+.hm-p.on{transform:translateZ(150px)}
+.hm-k.on{transform:translateZ(110px)}
+#h2 .hm-p.on small{color:rgba(10,13,24,.66)}
+/* Trois vraies affiches du rayon dépassent du portail, décollées en profondeur ; elles s'écartent quand on le vise */
+.hm-fan{position:absolute;right:20px;top:17px;width:88px;height:70px;transform-style:preserve-3d;pointer-events:none}
+.hm-fan img{position:absolute;top:0;width:47px;height:70px;border-radius:6px;object-fit:cover;background:#0e1322;
+  border:1px solid rgba(255,255,255,.4);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.hm-fan img:nth-child(1){left:0;transform:translateZ(14px) rotate(-7deg)}
+.hm-fan img:nth-child(2){left:20px;transform:translateZ(30px)}
+.hm-fan img:nth-child(3){left:40px;transform:translateZ(46px) rotate(7deg)}
+.hm-p.on .hm-fan img:nth-child(1){transform:translateZ(30px) translateX(-12px) rotate(-12deg)}
+.hm-p.on .hm-fan img:nth-child(2){transform:translateZ(60px) translateY(-6px)}
+.hm-p.on .hm-fan img:nth-child(3){transform:translateZ(90px) translateX(12px) rotate(12deg)}
+.hm-p[data-c="1"] .hm-fan img{object-fit:contain;padding:5px}
+
+/* ─── UNIVERS : la tour d'anneaux ────────────────────────────────────── */
+/* Trois anneaux de 14 emplacements empilés dans le même espace 3D ; la tour monte et descend d'un étage (#u-lift). */
+#u-stage{position:absolute;left:280px;top:60px;width:880px;height:620px;perspective:1200px;perspective-origin:50% 36%}
+.u-tilt{position:absolute;left:440px;top:200px;width:0;height:0;transform-style:preserve-3d;transform:translateZ(-500px) rotateX(-11deg)}
+#u-lift,.u-ring,.u-rot{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}
+#u-lift{transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+.u-rot{transition:transform .55s cubic-bezier(.2,.8,.2,1)}
+.u-fl{position:absolute;left:-536px;top:-536px;width:1072px;height:1072px;border-radius:50%;pointer-events:none;
+  border:2px dashed rgba(var(--accent-rgb),.16);transform:translateY(146px) rotateX(90deg)}
+.u-ring.cur .u-fl{border-color:rgba(var(--accent-rgb),.4);
+  background:radial-gradient(closest-side,rgba(var(--accent-rgb),.1) 40%,transparent 62%,transparent calc(82.4% - 1.5px),rgba(var(--accent-rgb),.22) calc(82.4% - 1px),rgba(var(--accent-rgb),.22) 82.4%,transparent calc(82.4% + .5px))}
+.u-s{position:absolute;left:-92px;top:-131px;width:184px;height:262px;border-radius:14px;overflow:hidden;cursor:pointer;
+  border:1px solid rgba(255,255,255,.2);background:#0e1322;
+  transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .45s}
+.fast .u-rot,.fast .u-s{transition-duration:.18s;transition-timing-function:linear}
+.u-s.front{border:2px solid #fff;box-shadow:0 0 0 5px rgba(var(--accent-rgb),.35),0 0 36px 6px rgba(var(--accent-rgb),.5)}
+.u-s.far{pointer-events:none}
+.u-s.off{opacity:0;pointer-events:none}
+.u-s img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.u-s.live img,.u-s.app img{object-fit:contain;padding:26px 20px 70px}
+.u-s.noimg{background:linear-gradient(160deg,#27306a,#121829)}
+.u-s.noimg img{display:none}
+.u-s.noimg::before{content:attr(data-i);position:absolute;left:14px;top:8px;font-size:92px;font-weight:700;line-height:1;color:rgba(255,255,255,.26)}
+.c-sh{position:absolute;inset:0;background:#070a12;opacity:var(--sh,0);pointer-events:none;transition:opacity .45s}
+.c-n{display:none;position:absolute;left:0;right:0;bottom:0;padding:44px 14px 14px;font-size:15px;font-weight:700;line-height:1.2;
+  background:linear-gradient(rgba(7,10,18,0),rgba(7,10,18,.92))}
+.u-s.noimg .c-n,.u-s.live .c-n,.u-s.app .c-n{display:block}
+.c-q{position:absolute;right:10px;top:10px;padding:2px 6px;border-radius:6px;background:rgba(7,10,18,.78);font-size:10px;font-weight:700;letter-spacing:.1em}
+.c-q.k4{background:linear-gradient(135deg,#ffd166,#ff9f43);color:#1a1000}
+.c-pg{position:absolute;left:10px;right:10px;bottom:8px;height:4px;border-radius:2px;background:rgba(255,255,255,.22)}
+.c-pg i{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,var(--g2),var(--g3))}
+.c-all{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:0 10px;font-size:17px;font-weight:700;text-align:center}
+.c-all.on b{box-shadow:0 0 0 3px #fff}        /* anneau des pays : le pays affiché */
+.c-all b{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;
+  background:linear-gradient(135deg,var(--g1),var(--g2))}
+/* Le haut et le bas de la tour se fondent dans le noir : on devine les étages voisins sans qu'ils gênent la lecture */
+.u-veil{position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,#070a12 6%,rgba(7,10,18,0) 24%,rgba(7,10,18,0) 72%,rgba(5,7,14,.93) 95%)}
+
+/* Colonne de gauche : étages voisins, écran de contrôle d'une chaîne, titre de face, programme */
+#u-info{position:absolute;left:40px;top:84px;width:240px}
+#u-orbs{display:flex;flex-direction:column;gap:4px;margin-bottom:22px}
+#h2 #u-orbs small{margin-bottom:6px}
+.u-o{height:28px;line-height:28px;font-size:14px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.u-o.on{height:44px;line-height:44px;padding:0 18px;border-radius:22px;background:linear-gradient(135deg,var(--g1),var(--g2));color:#fff;font-size:18px;font-weight:700;cursor:default}
+#u-mon{position:relative;width:240px;height:135px;margin-bottom:16px;border-radius:10px;overflow:hidden;border:1px solid rgba(255,255,255,.22);background:#05070e}
+#u-mon img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:22px 50px 34px}
+#u-mon b{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:12px;font-weight:600;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 10px}
+#u-tag{display:flex;align-items:center;gap:10px;font-size:12px;letter-spacing:.16em;color:var(--accent)}
+#u-tag.lv{color:#ff5577}
+#u-tt{margin-top:10px;font-size:28px;font-weight:700;line-height:32px;max-height:96px;overflow:hidden}
+#u-sub{margin-top:8px;font-size:14px;line-height:20px;color:var(--dim)}
+#u-info.lv #u-tt,#u-info.lv #u-sub{white-space:nowrap;text-overflow:ellipsis}
+#u-plot{margin-top:12px;font-size:14px;line-height:20px;max-height:120px;overflow:hidden;color:rgba(244,246,251,.72)}
+.h2-eq{display:flex;align-items:flex-end;gap:2px;height:12px}
+.h2-eq i{width:3px;height:12px;background:#ff5577;transform-origin:bottom;animation:h2Eq .7s ease-in-out infinite alternate}
+.h2-eq i:nth-child(2){animation-delay:-.3s}
+.h2-eq i:nth-child(3){animation-delay:-.55s}
+@keyframes h2Eq{to{transform:scaleY(.25)}}
+/* Programme d'une chaîne, dans la tour (compact) et dans sa fiche (grand) */
+#u-epg{margin-top:14px}
+#u-epg .e-k,#h2-epg .e-k{display:flex;justify-content:space-between;align-items:baseline;font-size:10px;font-weight:700;letter-spacing:.14em;color:var(--dim)}
+#u-epg .e-now,#h2-epg .e-now{margin-bottom:10px;padding:10px 12px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface)}
+#u-epg .e-now b,#h2-epg .e-now b{color:#ff5577}
+#u-epg .e-t{margin-top:5px;font-size:16px;font-weight:700;line-height:20px;max-height:40px;overflow:hidden}
+#u-epg .e-l,#h2-epg .e-l{margin-top:8px;display:flex;align-items:center;gap:10px;font-size:10px;font-weight:600;letter-spacing:.08em;color:var(--dim)}
+#u-epg .e-l>i,#h2-epg .e-l>i{flex:1;height:5px;border-radius:3px;overflow:hidden;background:rgba(255,255,255,.12)}
+#u-epg .e-l>i>i,#h2-epg .e-l>i>i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--g2),var(--g3))}
+#u-epg .e-r{display:flex;align-items:baseline;gap:10px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:13px}
+#u-epg .e-r b,#h2-epg .e-r b{flex:none;font-weight:600;color:var(--accent2)}
+#u-epg .e-r span,#h2-epg .e-r span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#u-epg .e-r small{display:none}
+
+/* ─── ACTIONS RAPIDES (OK maintenu) ──────────────────────────────────── */
+#h2-pie{position:absolute;inset:0;z-index:6;background:rgba(7,10,18,.9);animation:h2Fade .18s ease-out}
+@keyframes h2Fade{from{opacity:0}}
+@keyframes h2Fly{from{opacity:0;transform:translate(var(--fx),var(--fy)) scale(.6)}}
+.p-c{position:absolute;left:560px;top:270px;width:160px;height:160px;border-radius:50%;overflow:hidden;border:2px solid var(--accent);background:#0e1322;
+  box-shadow:0 0 0 10px rgba(var(--accent-rgb),.1),0 0 60px rgba(var(--accent-rgb),.35);display:flex;align-items:center;justify-content:center;animation:h2Pop .22s ease-out}
+@keyframes h2Pop{from{opacity:0;transform:scale(.7)}}
+.p-c b{font-size:56px;font-weight:700;line-height:1}
+.p-c img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.p-c.lv img{object-fit:contain;padding:22px;box-sizing:border-box}
+.p-c img~b{display:none}
+.p-c img.noimg~b{display:block}
+.p-t{position:absolute;left:240px;right:240px;top:96px;text-align:center;font-size:24px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p-a{position:absolute;width:250px;height:64px;border-radius:32px;border:1px solid var(--accent);background:#121829;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;animation:h2Fly .26s cubic-bezier(.2,.9,.3,1.2) both}
+#h2 .p-a small{font-size:10px;color:var(--accent)}
+.p-a b{font-size:17px;font-weight:700}
+.p-a[data-a="U"]{left:515px;top:166px;--fx:0px;--fy:110px;background:linear-gradient(90deg,var(--g1),var(--g2));border-color:transparent}
+#h2 .p-a[data-a="U"] small{color:rgba(255,255,255,.85)}
+.p-a[data-a="D"]{left:515px;top:470px;--fx:0px;--fy:-110px;animation-delay:.09s}
+.p-a[data-a="L"]{left:270px;top:318px;--fx:190px;--fy:0px;animation-delay:.03s}
+.p-a[data-a="R"]{left:760px;top:318px;--fx:-190px;--fy:0px;animation-delay:.06s}
+.h2-lite .p-a,.h2-lite .p-c{animation:none}
+
+/* ─── FICHE D'UNE CHAÎNE : logo entier, programme sous les boutons ───── */
+#panel.h2-live .panel-plot{display:none}
+#panel.h2-live .panel-poster{width:400px;height:225px;object-fit:contain;padding:34px}
+#h2-epg{margin-top:30px;max-width:900px}
+#h2-epg .e-k{font-size:15px}
+#h2-epg .e-now{margin-bottom:20px;padding:20px 26px 22px;border-radius:20px}
+#h2-epg .e-t{margin-top:8px;font-size:32px;font-weight:700;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#h2-epg .e-l{margin-top:16px;gap:20px;font-size:15px}
+#h2-epg .e-l>i{height:8px;border-radius:4px}
+#h2-epg .e-r{display:flex;align-items:baseline;gap:22px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:22px}
+#h2-epg .e-r b{width:80px}
+#h2-epg .e-r small{flex:none;font-size:15px;color:var(--dim)}
+
+/* Boîtier trop juste (cadence mesurée par le script) : on garde la 3D, on retire le superflu */
+#h2.h2-lite .hm-c.d,#h2.h2-lite .hm-pulse{animation:none}
+
+/* Petits messages (« Ajouté à Ma liste ») : le bouton de la boîte ne sert qu'à la mise à jour, où Cosmos lui donne le focus */
+html.halo2-on #update-toast .t-btn:not(.foc){display:none}
+/* Écran tactile : pas de bulle « copier / enregistrer » sous le doigt maintenu (il ouvre les actions rapides) */
+#h2{-webkit-touch-callout:none}
+/* Pavé du code parental à la souris et au doigt. « Valider » n'apparaît que s'il y a un pointeur : la télécommande valide avec OK */
+#h2-pin-ok{display:none}
+html.halo2-on .pin-cell{cursor:pointer}
+@media (pointer:fine),(hover:none) and (pointer:coarse){
+  html.halo2-on #h2-pin-ok{display:block;margin-top:18px;padding:12px 38px;border-radius:24px;font-size:18px;font-weight:700;cursor:pointer;
+    background:linear-gradient(90deg,var(--g1),var(--g2))}
+}
