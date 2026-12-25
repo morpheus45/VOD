@@ -327,17 +327,22 @@ function timeRows(){
 // Demander : tout en haut, un anneau de touches qui ne propose que les lettres menant à un titre ; dessous, un étage de résultats par
 // type. ASK.t = le texte demandé (minuscules sans accents, comme la recherche de Cosmos), ASK.st = sa longueur avant chaque touche
 // choisie : « Effacer » revient d'un cran, lettres complétées d'office comprises. ASK.v = texte dicté, pas encore retouché ;
-// ASK.d = heure du dernier effacement.
-const ASK={t:'',st:[],v:false,d:0,dep:null,lv:null,m:new Map()};
+// ASK.d = heure du dernier effacement ; ASK.e = le dernier geste a été une touche tapée : 1 un chiffre (la télécommande en a), 2 une
+// lettre, une espace ou la touche d'effacement (un clavier).
+const ASK={t:'',e:0,st:[],v:false,d:0,dep:null,lv:null,m:new Map(),b:null};
+const isFilm=x=>!live(x)&&!x.series_id,isShow=x=>!live(x)&&!!x.series_id;
 // Pour le texte t : les caractères qui peuvent le suivre (C), les titres dont un mot commence par lui (L), et si l'un d'eux s'arrête
-// là (end). Gardé par texte tant que le catalogue ne change pas ; un texte plus long ne relit que les titres du texte plus court.
+// là (end). Gardé par texte tant que le catalogue ne change pas ; un texte plus long ne relit que les titres du texte plus court,
+// une première lettre ceux de base(). Le texte vide (les touches de départ) relit tout le catalogue.
 function asked(t){
-  if(ASK.dep!==S.allItems||ASK.lv!==S.liveItems){ASK.dep=S.allItems;ASK.lv=S.liveItems;ASK.m=new Map();}
+  if(ASK.dep!==S.allItems||ASK.lv!==S.liveItems){ASK.dep=S.allItems;ASK.lv=S.liveItems;ASK.m=new Map();ASK.b=null;}
   let a=ASK.m.get(t),P,end=false;
   if(a)return a;
-  for(let n=t.length-1;n>=0&&!P;n--)P=(ASK.m.get(t.slice(0,n))||{}).L;
+  for(let n=t.length-1;n>0&&!P;n--)P=(ASK.m.get(t.slice(0,n))||{}).L;
+  if(!P)P=t?base():S.allItems.concat(S.liveItems).filter(isClean);
+  if(ASK.m.size>60)ASK.m=new Map([['',ASK.m.get('')]]);   // (longue séance : on ne garde pas tous les textes déjà demandés)
   const k=' '+t,C=new Set(),L=[],r=c=>c===' '?2:c<'a'?1:0;   // lettres, puis chiffres, puis l'espace
-  (P||S.allItems.concat(S.liveItems).filter(isClean)).forEach(x=>{
+  P.forEach(x=>{
     const n=' '+(x._nt||(x._nt=_normSearch(x.title)));
     let i=n.indexOf(k);
     if(i<0)return;
@@ -346,6 +351,20 @@ function asked(t){
   ASK.m.set(t,a={C:[...C].sort((a,b)=>r(a)-r(b)||(a<b?-1:1)),L,end});
   return a;
 }
+// Le catalogue tel que les résultats le montrent : un seul exemplaire par titre de film ou de série (le plus récent : la règle de
+// dedupeByTitle, dans Cosmos), les plus récents d'abord. Fait une fois par catalogue, à l'avance si possible (voir warm) : chaque
+// texte en hérite, et une lettre n'a plus rien à trier ni à dédoublonner.
+function base(){
+  const R=asked('').L,M=new Map(),n=x=>Number(x.added||0);   // (asked oublie ASK.b quand le catalogue change)
+  if(ASK.b)return ASK.b;
+  const B=R.slice();
+  B.forEach((x,i)=>{
+    const k=live(x)?'':String(x.title||'').toLowerCase().replace(/\s+/g,' ').trim(),K=(x.series_id?'s':'f')+k,b=M.get(K);
+    if(!k)return;
+    if(b===undefined||n(x)>n(B[b])){if(b!==undefined)B[b]=null;M.set(K,i);}else B[i]=null;
+  });
+  return ASK.b=B.filter(Boolean).sort((x,y)=>n(y)-n(x));
+}
 // Une seule suite possible, et aucun titre ne s'arrête là : elle est écrite d'office (les résultats restent exactement les mêmes)
 function fill(t){for(let a;(a=asked(t)).C.length===1&&!a.end;)t+=a.C[0];return t;}
 // Aucun titre ne commence par ce texte (voix mal comprise, mots dans le désordre) : la recherche tolérante de Cosmos, sans rien dessiner
@@ -353,12 +372,13 @@ function fuzzy(t){const k=mkCard;mkCard=()=>document.createElement('i');try{doSe
 function askRows(){
   const t=ASK.t,a=asked(t),K=ASK.v?'vr':'rows';
   if(a[K])return a[K];
-  // Résultats : les titres qui commencent par le texte d'abord, puis les plus récents (l'ordre de la recherche de Cosmos). Texte dicté :
-  // la recherche tolérante de Cosmos ajoute les siens à la suite (texte à l'intérieur d'un mot, titre proche, catégorie), pour ne rien
-  // trouver de moins qu'elle ; elle répond seule quand aucun mot ne commence par le texte.
-  const P=t?a.L.map(x=>[x,x._nt.indexOf(t)?1:0]).sort((x,y)=>x[1]-y[1]||Number(y[0].added||0)-Number(x[0].added||0)).map(x=>x[0]):[],
-    F=t&&(ASK.v||!P.length)?[...new Set(P.concat(fuzzy(t)))]:P,
-    R=[['Films',x=>!live(x)&&!x.series_id,1],['Séries',x=>!live(x)&&!!x.series_id,1],['Chaînes',live]].map(g=>({title:g[0],items:g[2]?dedupeByTitle(F.filter(g[1])):F.filter(g[1])})).filter(r=>r.items.length),
+  // Résultats : les titres qui commencent par le texte d'abord, puis les plus récents (l'ordre de la recherche de Cosmos ; la liste
+  // est déjà dans cet ordre et sans doublon, voir base). Texte dicté : la recherche tolérante de Cosmos ajoute les siens à la suite
+  // (texte à l'intérieur d'un mot, titre proche, catégorie), pour ne rien trouver de moins qu'elle ; elle répond seule quand aucun
+  // mot ne commence par le texte.
+  const P=t?a.L.filter(x=>!x._nt.indexOf(t)).concat(a.L.filter(x=>x._nt.indexOf(t))):[],
+    fz=t&&(ASK.v||!P.length),F=fz?[...new Set(P.concat(fuzzy(t)))]:P,
+    R=[['Films',isFilm,1],['Séries',isShow,1],['Chaînes',live]].map(g=>({title:g[0],items:fz&&g[2]?dedupeByTitle(F.filter(g[1])):F.filter(g[1])})).filter(r=>r.items.length),
     n=R.reduce((s,r)=>s+r.items.length,0),nc=a.C.length,
     plot=t?(n?'Bas = choisir parmi les résultats.':''):'L’anneau ne propose que les lettres qui mènent à un titre. Carte 🎙 ou OK maintenu = parler.',
     key=(o,p)=>Object.assign({kb:1,plot:p||plot},o);
@@ -375,11 +395,12 @@ function askAll(t,sp){const n=_normSearch(t);askSet(n&&sp&&/ $/.test(t)?n+' ':n)
 // Entrer dans « Demander » : sur l'anneau de lettres, vide ; ou, avec un texte (la voix), sur ses résultats. On peut y arriver sans
 // aucun geste dans la tour (micro de la télécommande) : position retrouvée, actions rapides et étage adulte ne suivent pas.
 function ask0(t){touch();if(H.pie)pieClose();lock();askAll(t);enter('ask',{o:t?1:0});}
-// OK sur une touche : parler, effacer, ou écrire la lettre
-function type(it){
+// OK sur une touche : parler, effacer, ou écrire la lettre. Choisie sur l'anneau, sa suite unique est écrite d'office ; tapée (kb),
+// elle est écrite telle quelle : qui tape un mot en entier ne retape pas des lettres déjà écrites, et efface une lettre à la fois.
+function type(it,kb){
   if(it.act==='mic')return openVoice();
   ASK.v=false;
-  if(it.act){ASK.d=Date.now();askSet(ASK.t.slice(0,ASK.st.pop()||0));}else{ASK.st.push(ASK.t.length);askSet(fill(ASK.t+it.ch));}
+  if(it.act){ASK.d=Date.now();askSet(ASK.t.slice(0,ASK.st.pop()||0));}else{ASK.st.push(ASK.t.length);askSet(kb?ASK.t+it.ch:fill(ASK.t+it.ch));}
   H.rows=askRows();
   // Une lettre écrite et plus aucune suite : on descend sur les résultats. Après « Effacer », on reste dessus pour effacer encore.
   H.o=!it.act&&!asked(ASK.t).C.length&&H.rows.length>1?1:0;H.p=it.act||!ASK.t||H.o?0:1;
@@ -462,11 +483,11 @@ function refresh(){
 // l'avance, un univers à la fois, pendant que l'accueil est au repos. La première plongée répond alors comme les suivantes.
 let wT=0;
 function warm(L){
-  clearTimeout(wT);L=L||['shows','movies','live','ask'];
+  clearTimeout(wT);L=L||['shows','movies','live','ask','base'];
   if(L.length)wT=setTimeout(()=>{
     if(!H.on)return;
     if(H.scr!=='home'||H.dv||el.hidden||overlay()||document.hidden||Date.now()-H.act<1200)return warm(L);   // jamais pendant un geste
-    try{L[0]==='ask'?asked(''):rowsFor(L[0]);}catch(e){}   // simple avance (pour « Demander » : les titres relus une fois) ; en cas de panne, c'est en entrant dans cet univers que le thème se retirera
+    try{L[0]==='ask'?asked(''):L[0]==='base'?base():rowsFor(L[0]);}catch(e){}   // simple avance (pour « Demander » : les titres relus, puis triés, une fois) ; en cas de panne, c'est en entrant dans cet univers que le thème se retirera
     warm(L.slice(1));
   },600);
 }
@@ -725,14 +746,15 @@ function pieKey(t){
   }
 }
 // Avant tout geste de l'utilisateur : se remettre à jour, puis considérer que la position est désormais la sienne
-function touch(){land();sync();H.want=null;calm(1);meter();}
+function touch(){land();sync();H.want=null;calm(1);meter();ASK.e=0;}
 function key(t){
+  const ty=ASK.e;                                  // (touch l'oublie)
   touch();
   if(H.pie)return pieKey(t);
   if(H.scr==='uni'){
     if(t==='L'||t==='R')turn(t==='R'?1:-1);
     else if(t==='U'||t==='D')orbit(H.o+(t==='D'?1:-1));
-    else if(t==='E')open(items()[H.p]);
+    else if(t==='E')ty>1&&H.sec==='ask'&&!H.o?orbit(1):open(items()[H.p]);   // juste après une lettre tapée au clavier, Entrée ne choisit pas la touche de face : elle descend aux résultats
     else if(t==='B')goHome();
     return;
   }
@@ -752,15 +774,15 @@ document.addEventListener('keydown',e=>{
   if(H.on&&/^\d$/.test(e.key)&&!$('cos-pin').hidden){   // pavé du code : un chiffre tapé (clavier, télécommande à chiffres) remplit la case et passe à la suivante
     S.pinDigits[S.pinPos]=+e.key;S.pinPos=Math.min(S.pinDigits.length-1,S.pinPos+1);renderPin();focus();return eat(e);
   }
-  // Demander, au clavier : la lettre tapée, si elle mène à un titre ; sur l'anneau de touches, la touche d'effacement efface (texte
-  // vide, ou étage de résultats : elle reste le Retour de Cosmos, sauf tenue enfoncée ou tapée une fois de trop juste après le dernier
-  // effacement). Le Retour de la télécommande, lui, n'arrive pas par cette touche.
+  // Demander, au clavier : la lettre tapée, si elle mène à un titre ; sur l'anneau de touches, ou juste après une lettre tapée, la
+  // touche d'effacement efface (texte vide, ou étage de résultats atteint par les flèches : elle reste le Retour de Cosmos, sauf tenue
+  // enfoncée ou tapée une fois de trop juste après le dernier effacement). Le Retour de la télécommande n'arrive pas par cette touche.
   if((e.key.length===1||e.key==='Backspace')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&mine()){
     land();                                       // plongée vers « Demander » en cours de pose : on y est déjà
-    const bs=e.key==='Backspace'&&(ASK.t||e.repeat||Date.now()-ASK.d<500)&&(H.rows[H.o]||{}).kb;
+    const bs=e.key==='Backspace'&&(ASK.t||e.repeat||Date.now()-ASK.d<500)&&((H.rows[H.o]||{}).kb||ASK.e);
     if((e.key.length===1||bs)&&H.scr==='uni'&&H.sec==='ask'&&!H.pie){
       const c=bs?'del':e.key===' '?' ':_normSearch(e.key);
-      if(c){eat(e);safe(()=>{touch();const it=H.rows[0].items.find(x=>(x.act||x.ch)===c);if(it)type(it);else if(!bs)snd('end');});}
+      if(c){eat(e);safe(()=>{touch();const it=H.rows[0].items.find(x=>(x.act||x.ch)===c);if(it)type(it,1);else if(!bs)snd('end');ASK.e=/\d/.test(c)?1:2;});}
       return;
     }
   }
