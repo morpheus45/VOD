@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Génère les thèmes dérivés de cosmos.html : nova.html, bobine.html,
- * vertige.html et halo.html.
+ * vertige.html, halo.html et halo2.html.
  *
  * Nova = la logique de Cosmos (navigation télécommande, zones, lecteur,
  * réglages) avec une autre peau : scripts/nova/style.css remplace le grand
@@ -26,6 +26,7 @@ const THEMES = [
   { id: 'bobine', label: 'Bobine', title: 'PIPSILY Bobine', splash: '#050403', css: ['nova/style.css', 'bobine/style.css'] },
   { id: 'vertige', label: 'Vertige', title: 'PIPSILY Vertige', splash: '#04050a', css: ['nova/style.css', 'vertige/style.css'], liveHero: true },
   { id: 'halo', label: 'HALO', title: 'PIPSILY HALO', splash: '#070a12', css: ['nova/style.css', 'halo/style.css'], js: 'halo/halo.js' },
+  { id: 'halo2', label: 'SINGULARITY', title: 'PIPSILY SINGULARITY', splash: '#070a12', css: ['nova/style.css', 'halo2/style.css'], js: 'halo2/halo2.js' },
 ];
 
 for (const T of THEMES) {
