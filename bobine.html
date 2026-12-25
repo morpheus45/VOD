@@ -2310,7 +2310,9 @@ function playItem(item,startMs){
   // démarrer (même via un minuteur déjà armé), sinon audio superposé.
   window._nativePlayerOpen=true;
   stopPreview();
-  const url=(item.url||'').replace(/^https?:\/\//i,'http://');
+  // _xf : une fiche gardée sur l'appareil (copie de démarrage, favori, historique) peut dater d'avant un changement du réglage
+  // partagé ; son adresse est remise au réglage en cours au moment de lire.
+  const url=_xf(item.url||'').replace(/^https?:\/\//i,'http://');
   if(!url)return;
   S.lastProgUrl=item.isLive?null:url;   // la clé de progression ne vaut que pour CE flux
   const title=item.title||'';
@@ -3238,7 +3240,7 @@ function _pvSend(){
   if(r.width<10)return;
   const dpr=window.devicePixelRatio||1; // pixels physiques (comme Xstream)
   try{
-    window.AndroidBridge.startLivePreview(_pvUrls[_pvIdx],
+    window.AndroidBridge.startLivePreview(_xf(_pvUrls[_pvIdx]),
       Math.round(r.left*dpr), Math.round(r.top*dpr),
       Math.round(r.width*dpr), Math.round(r.height*dpr));
   }catch(e){}
