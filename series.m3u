@@ -1,4 +1,16 @@
 #EXTM3U
+#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/bCuoO8OsxokoNZ8NkwCYYIIW14Y.jpg" group-title="CA - QUEBECOIS",Prescott
+http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58534
+#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/xkux17nmOc18QkkTbxwxyzyz7MT.jpg" group-title="FR - NETFLIX",Les caméras cachées de François Damiens
+http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58530
+#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/eUSh6sJmv7k30kBELK0mNIEEvFa.jpg" group-title="FR - LATEST SERIES",Tourments
+http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58518
+#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/yrGQwoY9XUglAlCDzsIlr3ws4pM.jpg" group-title="FR - COMÉDIE",It's Florida, Man
+http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58517
+#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/m4TU7ETlG9mrSlWqteLqSV7QNFN.jpg" group-title="FR - NETFLIX",Tantara
+http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58516
+#EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/jU0LAlnkbqEdbHrtSxj7lrh47pX.jpg" group-title="FR - NETFLIX",Les brises de décembre
+http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58502
 #EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/df8VWEbEmBNmi1XnEnimwGacjCR.jpg" group-title="FR - DRAME",Un œil indiscret
 http://ADJBGWQ.frbypass.com:80/player_api.php?username=ADJBGWQ&password=36FZEZF&action=get_series_info&series_id=58488
 #EXTINF:-1 tvg-logo="https://image.tmdb.org/t/p/w600_and_h900_bestv2/w3qHWvi6YXK6tcTlL6gm9UX9zez.jpg" group-title="FR - DOCUMENTAIRE",Le Vol des Influenceurs
