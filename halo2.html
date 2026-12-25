@@ -4084,8 +4084,8 @@ const O={key:onKey,go:gotoSection,view:showOnlyView,home:renderTabHome,movies:re
   play:playMovie,tmdb:tmdbEnrich,rest:restoreNavPos,panel:openPanel,close:closePanel,res:resolveItem,prev:managePreview,build:buildPanel,
   item:playItem,done:window.onAndroidPlayerClosed,toast:cosToast,cache:saveCache,rset:renderSettings,aset:activateSetting,save:savePin,cpin:closePin,par:openParental,pad:openPinPad};
 const H={on:false,scr:'home',aim:4,na:0,sec:'',rows:[],o:0,p:0,mem:{},pos:{},sub:{},fan:{},at:new Map(),src:null,want:null,rest:0,wh:0,tt:0,ts:0,tk:0,
-  pie:null,auto:null,dw:0,max:false,raw:null,x:false,act:Date.now(),wait:0,pl:0};
-let pinCb=null,pinT=false,pinN=0;                 // code parental demandé : suite à donner s'il est bon, demande faite depuis la tour, essais ratés
+  pie:null,auto:null,dw:0,max:false,raw:null,x:false,act:Date.now()};
+let pinCb=null,pinT=false,pinAt=0,pinOk=0,pinW=null;   // code parental demandé : suite à donner s'il est bon, demande faite depuis la tour, pavé (r)ouvert à, dernier OK à, [essais ratés, fin de l'attente]
 // Boussole = grille 3×3 (case = ligne×3 + colonne) : portails en croix, « Demander » au centre, le reste aux coins
 const SEC={live:'TV en direct',movies:'Films',shows:'Séries',list:'Ma liste',time:'Fil du temps',apps:'Applications'};
 const CELL={1:'live',3:'movies',5:'shows',7:'list',6:'apps',8:'time'};
@@ -4106,12 +4106,15 @@ const pic=(i,w)=>{const u=fit(i,w),o=src(i);return u?'<img src="'+esc(u)+'"'+(u!
 const items=()=>(H.rows[H.o]||{items:[]}).items;
 const nf=n=>Number(n).toLocaleString('fr-FR');
 const lsGet=k=>{try{return localStorage.getItem(k);}catch(e){return null;}};
-// Contenu adulte = CATÉGORIE adulte : la règle qui le cache déjà partout dans Cosmos, plus celle de l'onglet « Adult » de Xstream.
-// Le titre ne compte pas (« Sex Education » n'est pas un contenu adulte).
-const adult=i=>/erot/i.test(i.category||'')||ADULT_RE.test(i.category||'');
+try{const r=JSON.parse(sessionStorage.getItem('pf_h2_raw')||'null');if(Array.isArray(r))H.raw=r;}catch(e){}   // chaînes adultes de la séance (voir saveCache)
+// Contenu adulte = CATÉGORIE adulte : exactement celles que Cosmos cache déjà partout. Le titre ne compte pas (« Sex Education »
+// n'est pas un contenu adulte). Les chaînes de l'étage adulte portent en plus une étiquette (x) : une fois regroupées par Cosmos,
+// leur catégorie est réécrite (« XXX | CINEMA » devient « Cinéma ») et ne dirait plus rien.
+const adult=i=>!!i.x||ADULT_RE.test(i.category||'');
 const pin=()=>{const v=lsGet('pipsily_adult_pin')||'';return /^\d{4,6}$/.test(v)?v:'';};   // le code parental des Réglages (4 chiffres) et de la page Compte (4 à 6)
-// Étage adulte ouvert ou fermé : retenu le temps de la séance (sur le boîtier, la page est rechargée au retour du lecteur)
-function xSet(v){H.x=v;try{if(v)sessionStorage.setItem('pf_h2_x','1');else sessionStorage.removeItem('pf_h2_x');}catch(e){}}
+// Étage adulte ouvert ou fermé. Ouvert, l'heure du dernier signe de vie (code saisi, lecture lancée, nouvelles du lecteur) est gardée
+// le temps de la séance : sur le boîtier la page est rechargée au retour du lecteur, et l'étage ne se rouvre que si elle a moins de 10 minutes.
+function xSet(v){H.x=v;try{if(v)sessionStorage.setItem('pf_h2_x',Date.now());else sessionStorage.removeItem('pf_h2_x');}catch(e){}}
 function overlay(){for(const id in OV)if(!$(id).hidden)return OV[id];return '';}
 function safe(f){try{return f();}catch(e){off(e);}}
 // Toutes les fenêtres de Cosmos refermées, sans rien à quoi « revenir »
@@ -4274,8 +4277,9 @@ function rowsFor(sec){
   }
   // Tout en bas de la tour : les contenus adultes de cet univers, s'il y en a ET si un code parental existe (la règle de l'onglet
   // « Adult » de Xstream ; sans code ils restent cachés, comme dans Cosmos). Fermé : un seul étage, avec une carte verrou.
-  // Ouvert : un étage par catégorie adulte du fournisseur.
-  const xs=!pin()?[]:sec==='live'?memo('h2xl',H.raw,()=>groupLiveItems(policyFilter(H.raw||[])))
+  // Ouvert : un étage par catégorie adulte du fournisseur. Un compte « enfants » n'en voit rien : son filtre garde les catégories
+  // jeunesse par leur nom, et une catégorie adulte peut porter un tel nom (« … ANIME »).
+  const xs=!pin()||String(cosPolicy()).toLowerCase()==='kids'?[]:sec==='live'?memo('h2xl',H.raw,()=>groupLiveItems(policyFilter(H.raw||[])).map(i=>Object.assign(i,{x:1})))
     :memo('h2x'+sec,S.allItems,()=>(sec==='shows'?S.allSeries:S.allVod).filter(adult));
   if(xs.length&&!H.x)R.push({title:'🔞 Adultes',x:1,items:[{lock:1,title:'Contenu réservé aux adultes'}]});
   else if(xs.length){
@@ -4435,8 +4439,10 @@ function drawUni(jump){
   const mk=lv?ikey(it):'';
   // (E.tok++ : une réponse du guide encore en route pour la chaîne précédente ne doit plus s'afficher ici)
   if(mon._k!==mk){mon._k=mk;mon.hidden=!lv;mon.innerHTML=lv?pic(it,W)+'<b>'+esc(it.title||'')+'</b>':'';q('#u-epg').hidden=true;E.L=[];E.tok++;}
-  clearTimeout(H.dw);clearInterval(E.t);
-  if(lv&&sure(it))H.dw=setTimeout(()=>{try{epg(it);}catch(e){}},600);
+  if(!overlay()){                                 // une fiche ouverte par-dessus garde son propre programme : la tour reprendra le sien à sa fermeture
+    clearTimeout(H.dw);clearInterval(E.t);
+    if(lv&&sure(it))H.dw=setTimeout(()=>{try{epg(it);}catch(e){}},600);
+  }
   preview();
   // Position gardée : par univers pendant la séance, et sur l'appareil pour la retrouver si la page est rechargée au retour du lecteur
   if(H.want||!N)return;                           // position restaurée, pas encore confirmée par le catalogue complet
@@ -4543,6 +4549,7 @@ document.addEventListener('keydown',e=>{
     S.pinDigits[S.pinPos]=+e.key;S.pinPos=Math.min(S.pinDigits.length-1,S.pinPos+1);renderPin();focus();return eat(e);
   }
   if(e.key!=='Enter')return;
+  if(e.repeat&&H.on&&!$('cos-pin').hidden)return eat(e);   // pavé du code : OK resté enfoncé ne valide rien
   const now=Date.now(),here=mine()&&H.scr==='uni';
   if(okDown&&(e.repeat||now-okLast<700)){okLast=now;return eat(e);}   // touche tenue : rien de plus
   okDown=0;
@@ -4559,13 +4566,14 @@ document.addEventListener('keyup',e=>{
 // Page rechargée au retour du lecteur (Freebox, TV) : on revient sur l'anneau quitté il y a moins d'une heure
 function restore(){
   if(H.rest)return;H.rest=1;
-  let p=null,x=false;try{p=JSON.parse(localStorage.getItem('pf_halo2_nav')||'null');x=sessionStorage.getItem('pf_h2_x')==='1';}catch(e){}
-  if(p&&SEC[p.s]&&Date.now()-(p.ts||0)<3600000&&H.scr==='home'&&!el.hidden&&!overlay()){H.want=p;H.x=x;enter(p.s,p);}   // l'étage adulte ouvert avant la lecture le reste au retour
+  let p=null,x=0;try{p=JSON.parse(localStorage.getItem('pf_halo2_nav')||'null');x=+sessionStorage.getItem('pf_h2_x')||0;}catch(e){}
+  if(p&&SEC[p.s]&&Date.now()-(p.ts||0)<3600000&&H.scr==='home'&&!el.hidden&&!overlay()){H.want=p;H.x=Date.now()-x<6e5;enter(p.s,p);}   // l'étage adulte ouvert avant la lecture le reste au retour
   else xSet(false);
 }
-// Étage adulte resté ouvert : après 10 minutes sans un geste (le temps de lecture ne compte pas), tout se referme et l'on revient à l'accueil
+// Étage adulte resté ouvert : 10 minutes après le dernier signe de vie (un geste, ou des nouvelles du lecteur, qui en donne toutes
+// les 15 secondes pendant une lecture), tout se referme et l'on revient à l'accueil
 function idle(){
-  if(!H.x||document.hidden||window._nativePlayerOpen||Date.now()-H.act<6e5)return;
+  if(!H.x||document.hidden||Date.now()-H.act<6e5)return;
   if(!el.hidden){shut();S.zone='halo';}           // fiche ou choix de qualité restés ouverts
   if(H.pie)pieClose();
   goHome(1);
@@ -4585,14 +4593,14 @@ function tick(){
 const E={c:{},n:0,tok:0,L:[],t:0};
 const bytes=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
 const B64=/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
-// Titres des émissions : du base64 d'après la documentation, lu en UTF-8 et, à défaut, dans l'ancien codage occidental.
-// Si un seul titre de la réponse n'a pas la forme du base64, ce fournisseur envoie du texte clair : tous sont gardés tels quels.
+// Titres des émissions : du base64 d'après la documentation. Ce fournisseur envoie peut-être du texte clair, et un mot seul
+// (« Football », « News ») a la forme du base64 : les titres ne sont donc décodés que si TOUS en ont la forme et si l'un d'eux au moins
+// donne un vrai texte en UTF-8. Les autres sont alors lus dans l'ancien codage occidental. Sans cette preuve, tout est gardé tel quel.
 function titles(g){
-  const T=g.map(e=>String(e&&e.title||'').replace(/[\r\n]/g,'').trim()),b64=T.every(t=>B64.test(t));
-  return T.map(t=>{
-    if(b64){const o=bytes(t);try{t=new TextDecoder('utf-8',{fatal:true}).decode(o);}catch(e){t=new TextDecoder('windows-1252').decode(o);}}
-    return t.replace(/[\u0000-\u001f\u007f-\u009f]+/g,' ').trim();
-  });
+  const T=g.map(e=>String(e&&e.title||'').replace(/[\r\n]/g,'').trim()),
+    D=T.every(t=>B64.test(t))?T.map(t=>{try{const d=new TextDecoder('utf-8',{fatal:true}).decode(bytes(t));return /[\u0000-\u0008\u000e-\u001f\u007f-\u009f]/.test(d)?null:d;}catch(e){return null;}}):[],
+    ok=D.some(d=>d);
+  return T.map((t,i)=>(!ok?t:D[i]!==null?D[i]:new TextDecoder('windows-1252').decode(bytes(t))).replace(/[\u0000-\u001f\u007f-\u009f]+/g,' ').trim());
 }
 function getJson(url){
   return new Promise(res=>{
@@ -4668,8 +4676,11 @@ function preview(){
 
 // ── Code parental ───────────────────────────────────────────────────────
 // Le pavé des Réglages (qui crée le code) sert aussi à le DEMANDER : pour ouvrir l'étage adulte, et avant de modifier ou supprimer le code.
+// Essais ratés et fin de l'attente, gardés sur l'appareil : recharger l'appli ne donne pas de nouveaux essais
+const pw=()=>pinW||(pinW=String(lsGet('pf_h2_w')||'0|0').split('|').map(Number));
+function pwSet(n,t){pinW=[n,t];try{localStorage.setItem('pf_h2_w',n+'|'+t);}catch(e){}}
 function ask(cb){
-  const w=H.wait-Date.now();
+  const w=(pw()[1]||0)-Date.now();
   if(!pin())return refresh();                      // code supprimé entre-temps : l'étage adulte disparaît
   if(w>0)return cosToast('Code parental','Trop d’essais : nouvel essai dans '+Math.ceil(w/1000)+' s');
   pinT=!el.hidden;openPinPad();pinCb=cb;
@@ -4678,14 +4689,19 @@ function ask(cb){
 }
 // Fin d'une demande : la tour reprend la main, ou Cosmos referme comme il le fait dans les Réglages
 function pinOut(){pinCb=null;if(pinT){$('cos-pin').hidden=true;S.zone='halo';}else O.cpin();}
-openPinPad=function(){O.pad();pinCb=null;$('pin-title').textContent=H.on?'Nouveau code parental':'Code parental';$('pin-hint').textContent='';};
+openPinPad=function(){O.pad();pinCb=null;pinAt=Date.now();$('pin-title').textContent=H.on?'Nouveau code parental':'Code parental';$('pin-hint').textContent='';};
 closePin=function(){if(pinCb)pinOut();else O.cpin();};
 savePin=function(){
-  const cb=pinCb;
+  // OK resté enfoncé : la touche se répète toute seule (après 0,4 à 0,7 s, puis plusieurs fois par seconde). Ces répétitions ne
+  // valident rien : sinon l'appui qui ouvre le pavé brûlerait aussitôt les trois essais, ou créerait le code 0000. Le clavier les
+  // signale (elles sont arrêtées plus haut) ; la télécommande du boîtier peut-être pas, d'où ces deux délais.
+  const cb=pinCb,now=Date.now(),held=now-pinAt<700||now-pinOk<400,n=(pw()[0]||0)+1;
+  pinOk=now;
+  if(held)return;
   if(!cb){O.save();return xSet(false);}            // code créé ou changé : l'étage adulte se referme
-  if(S.pinDigits.join('')===pin()){pinN=0;pinOut();cb();}
-  else if(++pinN>2){pinN=0;H.wait=Date.now()+6e4;pinOut();cosToast('Code parental','3 essais ratés : nouvel essai dans 1 minute');}
-  else{S.pinDigits.fill(0);S.pinPos=0;renderPin();focus();$('pin-hint').textContent='Code incorrect · essai '+pinN+' sur 3';}
+  if(S.pinDigits.join('')===pin()){pwSet(0,0);pinOut();cb();}
+  else if(n>2){pwSet(0,now+6e4);pinOut();cosToast('Code parental','3 essais ratés : nouvel essai dans 1 minute');}
+  else{pinAt=now;pwSet(n,0);S.pinDigits.fill(0);S.pinPos=0;renderPin();focus();$('pin-hint').textContent='Code incorrect · essai '+n+' sur 3';}
 };
 // Modifier ou supprimer le code : il faut d'abord le connaître, sinon l'étage adulte s'ouvrirait en deux gestes
 openParental=function(){if(H.on&&pin())ask(O.par);else O.par();};
@@ -4749,6 +4765,7 @@ resolveItem=function(f){
      :ty==='vod'?S.allVod.find(x=>String(x.stream_id)===id):0;
   if(m)return policyFilter([m])[0]||null;
   if(m===0)return O.res(f);                        // clé sans type : Cosmos sait faire
+  if(!f.item)return null;                          // ni dans le catalogue, ni copie gardée avec l'entrée : rien à montrer
   // Introuvable (chaîne d'un autre pays, catalogue partiel) : la copie gardée avec le favori, remise au format de Cosmos. Xstream
   // la range autrement (category_name, pas de isLive) : sans cela une chaîne ressortait en film et une catégorie adulte passait.
   const c=f.item||{},n=Object.assign({},c,{category:c.category||c.category_name||''});
@@ -4756,7 +4773,8 @@ resolveItem=function(f){
   return O.res({item:n});
 };
 // Le catalogue complet passe par ici avant que Cosmos n'en retire les chaînes adultes : on les garde pour l'étage verrouillé
-saveCache=function(v,s,l){H.raw=(l||[]).filter(adult);return O.cache(v,s,l);};
+// (et on en garde une copie le temps de la séance : rechargée au retour du lecteur, la page démarre sur le cache, qui ne les a pas)
+saveCache=function(v,s,l){H.raw=(l||[]).filter(adult);try{sessionStorage.setItem('pf_h2_raw',JSON.stringify(H.raw));}catch(e){}return O.cache(v,s,l);};
 // Réglages : une ligne pour couper les sons à la télécommande (le bouton du bas ne s'atteint qu'à la souris ou au doigt)
 renderSettings=function(){
   O.rset();if(!H.on)return;
@@ -4770,13 +4788,15 @@ activateSetting=function(i){
   if(!H.on||!e||e.dataset.action!=='h2snd')return O.aset(i);
   sndFlip();renderSettings();focus();snd('move');
 };
-// Lecteur : au retour (page restée ouverte), la tour se remet à jour (progression, étage « Poursuivre ») et le temps passé à
-// regarder ne compte pas comme une absence
-playItem=function(a,b){H.pl=1;return O.item(a,b);};
+// Lecteur : lancer une lecture et recevoir de ses nouvelles (toutes les 15 secondes) sont des signes de vie pour l'étage adulte.
+// Une page restée cachée des heures, lecteur arrêté, n'en donne pas : au retour l'étage est refermé.
+playItem=function(a,b){if(H.x)xSet(true);return O.item(a,b);};
 // Petit message : le bouton « Installer » de la boîte ne sert qu'à une mise à jour en cours de proposition
 cosToast=function(a,b){if(H.on&&!_toastZone)$('toast-btn-ok').classList.remove('foc');return O.toast(a,b);};
+// Page visible (retour du lecteur sans rechargement, sortie de veille, dernière position envoyée par le lecteur) : l'étage adulte se
+// referme s'il le faut, puis la tour se remet à jour (progression, étage « Poursuivre »)
 const back=()=>{if(H.on&&!el.hidden&&!document.hidden)safe(()=>{idle();refresh();});};
-window.onAndroidPlayerClosed=function(){const r=O.done&&O.done.apply(this,arguments);H.act=Date.now();back();return r;};
+window.onAndroidPlayerClosed=function(){const r=O.done&&O.done.apply(this,arguments);H.act=Date.now();if(H.x)xSet(true);back();return r;};
 
 // ── Démarrage ───────────────────────────────────────────────────────────
 try{
@@ -4825,9 +4845,9 @@ try{
     else if(e.target===ok)onKey('E');
     else if(!e.target.closest('.cp-box'))onKey('B');
   });
-  // Tout geste repousse la fermeture automatique de l'étage adulte ; le retour du lecteur aussi, puis la tour se remet à jour
+  // Tout geste repousse la fermeture automatique de l'étage adulte
   ['keydown','pointerdown'].forEach(n=>document.addEventListener(n,()=>{H.act=Date.now();},true));
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(H.pl){H.pl=0;H.act=Date.now();}back();});
+  document.addEventListener('visibilitychange',back);
   $('nav-logo').addEventListener('click',()=>{if(H.on&&!el.hidden&&!overlay()&&H.scr!=='home')safe(goHome);});
   document.documentElement.classList.add('halo2-on');
   H.on=true;
